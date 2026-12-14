@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "D:\\Projects\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj": {}
+    "D:\\Projects\\After Word\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj": {}
   },
   "projects": {
-    "D:\\Projects\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj": {
+    "D:\\Projects\\After Word\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\Projects\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj",
+        "projectUniqueName": "D:\\Projects\\After Word\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj",
         "projectName": "Nighttype",
-        "projectPath": "D:\\Projects\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj",
+        "projectPath": "D:\\Projects\\After Word\\After Word\\Nighttype.Desktop\\Nighttype.Desktop.csproj",
         "packagesPath": "C:\\Users\\JAYA\\.nuget\\packages\\",
-        "outputPath": "D:\\Projects\\After Word\\Nighttype.Desktop\\obj\\",
+        "outputPath": "D:\\Projects\\After Word\\After Word\\Nighttype.Desktop\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\JAYA\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -35,7 +35,7 @@
           ]
         },
         "restoreAuditProperties": {
-          "enableAudit": "true",
+          "enableAudit": "false",
           "auditLevel": "low",
           "auditMode": "all"
         },
@@ -45,6 +45,20 @@
         "net10.0-windows": {
           "framework": "net10.0-windows7.0",
           "targetAlias": "net10.0-windows",
+          "dependencies": {
+            "DocumentFormat.OpenXml": {
+              "target": "Package",
+              "version": "[3.5.1, )"
+            },
+            "PDFsharp": {
+              "target": "Package",
+              "version": "[6.2.4, )"
+            },
+            "PdfPig": {
+              "target": "Package",
+              "version": "[0.1.16, )"
+            }
+          },
           "imports": [
             "net461",
             "net462",

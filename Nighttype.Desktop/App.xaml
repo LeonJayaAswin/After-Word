@@ -90,7 +90,20 @@
                                           BorderBrush="{TemplateBinding BorderBrush}"
                                           BorderThickness="{TemplateBinding BorderThickness}"
                                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                          ClickMode="Press" Focusable="False">
+                                          ClickMode="Press" Focusable="False" FocusVisualStyle="{x:Null}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="DropSurface" Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DropSurface" Property="Background" Value="#292B2E"/><Setter TargetName="DropSurface" Property="BorderBrush" Value="#56595D"/></Trigger>
+                                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="DropSurface" Property="Background" Value="#303236"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
                                 <Grid>
                                     <ContentPresenter Margin="{TemplateBinding Padding}"
                                                       HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -125,8 +138,8 @@
             <Setter Property="Background" Value="#202123" />
             <Setter Property="Padding" Value="10,7" />
             <Style.Triggers>
-                <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="#35373A" /></Trigger>
-                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#404246" /></Trigger>
+                <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="#35373A" /><Setter Property="Foreground" Value="#FFFFFF" /></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#404246" /><Setter Property="Foreground" Value="#FFFFFF" /></Trigger>
             </Style.Triggers>
         </Style>
         <Style TargetType="ListBox">

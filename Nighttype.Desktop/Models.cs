@@ -10,6 +10,7 @@ public sealed class Manuscript
     public string FooterText { get; set; } = "";
     public string PageNumberPlacement { get; set; } = "Footer right";
     public string PaperSize { get; set; } = "A4";
+    public string PageTheme { get; set; } = "Dark";
     public string Notes { get; set; } = "";
     public int ActiveChapter { get; set; }
     public int TodayWords { get; set; }
@@ -29,6 +30,7 @@ public sealed class Chapter
     public string Text { get; set; } = "";
     public List<string> Pages { get; set; } = [];
     public List<int> PageBreakOffsets { get; set; } = [];
+    public List<string> PageMarkup { get; set; } = [];
 }
 
 public sealed class Revision

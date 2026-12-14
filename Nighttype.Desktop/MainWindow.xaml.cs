@@ -9,9 +9,13 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Windows.Interop;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+using UglyToad.PdfPig;
 
 namespace Nighttype;
 
@@ -63,6 +67,8 @@ public partial class MainWindow : Window
     {
         var explicitIndex = Array.FindIndex(args, x => x.Equals("--data-dir", StringComparison.OrdinalIgnoreCase));
         var candidates = new List<string>();
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.mode")))
+            candidates.Add(Path.Combine(AppContext.BaseDirectory, "data"));
         if (explicitIndex >= 0 && explicitIndex + 1 < args.Length) candidates.Add(Path.GetFullPath(args[explicitIndex + 1]));
         candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nighttype"));
         candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Nighttype", "Recovery"));
@@ -123,9 +129,14 @@ public partial class MainWindow : Window
         {
             chapter.Pages ??= [];
             chapter.PageBreakOffsets ??= [];
+            chapter.PageMarkup ??= [];
             chapter.PageBreakOffsets = chapter.PageBreakOffsets.Where(x => x >= 0 && x <= (chapter.Text?.Length ?? 0)).Distinct().OrderBy(x => x).ToList();
             if (chapter.Pages.Count == 0 || !string.Concat(chapter.Pages).Equals(chapter.Text ?? "", StringComparison.Ordinal))
+            {
                 chapter.Pages = PaginateText(chapter.Text ?? "", PageCharacterCapacity(), chapter.PageBreakOffsets);
+                chapter.PageMarkup.Clear();
+            }
+            if (chapter.PageMarkup.Count != chapter.Pages.Count) chapter.PageMarkup = Enumerable.Repeat("", chapter.Pages.Count).ToList();
             chapter.Text = string.Concat(chapter.Pages);
         }
     }
@@ -205,8 +216,8 @@ public partial class MainWindow : Window
             var page = new Border
             {
                 Width = pageWidth, Height = pageHeight, MaxWidth = 1040,
-                Background = new SolidColorBrush(Color.FromRgb(26, 27, 29)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(53, 55, 58)), BorderThickness = new Thickness(1),
+                Background = GetPageBrush(),
+                BorderBrush = GetPageBorderBrush(), BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 0, 22),
                 HorizontalAlignment = HorizontalAlignment.Center
             };
@@ -224,12 +235,15 @@ public partial class MainWindow : Window
                 FontFamily = new FontFamily(string.IsNullOrWhiteSpace(_book.EditorFontFamily) ? "Cascadia Mono" : _book.EditorFontFamily),
                 FontSize = Math.Clamp(_book.EditorFontSize, 12, 28), AcceptsTab = true, AcceptsReturn = true,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Padding = new Thickness(0), SelectionBrush = new SolidColorBrush(Color.FromRgb(85, 88, 92))
+                Padding = new Thickness(0), SelectionBrush = new SolidColorBrush(Color.FromRgb(160, 165, 170)),
+                CaretBrush = GetInkBrush(), SelectionOpacity = .55, IsInactiveSelectionHighlightEnabled = true
             };
             SpellCheck.SetIsEnabled(editor, true);
             var paragraph = new Paragraph(new Run(pages[i])) { Margin = new Thickness(0) };
             paragraph.LineHeight = _book.LineSpacing switch { 1 => 34, 2 => 24, _ => double.NaN };
             editor.Document.Blocks.Add(paragraph);
+            if (i < CurrentChapter.PageMarkup.Count && !string.IsNullOrWhiteSpace(CurrentChapter.PageMarkup[i]))
+                RestorePageMarkup(editor, CurrentChapter.PageMarkup[i], pages[i]);
             editor.TextChanged += Editor_TextChanged;
             editor.PreviewKeyDown += Editor_PreviewKeyDown;
             editor.GotKeyboardFocus += (_, _) => { _activePage = (int)editor.Tag; };
@@ -246,7 +260,50 @@ public partial class MainWindow : Window
         if (focusOffset >= 0) FocusAtOffset(focusOffset);
     }
 
-    private Brush GetInkBrush() => _book.EditorTone switch { 1 => Brushes.WhiteSmoke, 2 => Brushes.DarkGray, _ => new SolidColorBrush(Color.FromRgb(209, 211, 213)) };
+    private Brush GetPageBrush() => _book.PageTheme switch
+    {
+        "White" => Brushes.White,
+        "Aged paper" => new SolidColorBrush(Color.FromRgb(232, 217, 191)),
+        _ => new SolidColorBrush(Color.FromRgb(26, 27, 29))
+    };
+
+    private Brush GetPageBorderBrush() => _book.PageTheme switch
+    {
+        "White" => new SolidColorBrush(Color.FromRgb(210, 212, 215)),
+        "Aged paper" => new SolidColorBrush(Color.FromRgb(183, 161, 126)),
+        _ => new SolidColorBrush(Color.FromRgb(53, 55, 58))
+    };
+
+    private Brush GetInkBrush() => _book.PageTheme switch
+    {
+        "White" => new SolidColorBrush(Color.FromRgb(34, 35, 36)),
+        "Aged paper" => new SolidColorBrush(Color.FromRgb(55, 43, 29)),
+        _ => _book.EditorTone switch { 1 => Brushes.WhiteSmoke, 2 => Brushes.DarkGray, _ => new SolidColorBrush(Color.FromRgb(209, 211, 213)) }
+    };
+
+    private Brush GetPageBandBrush() => _book.PageTheme == "Dark"
+        ? new SolidColorBrush(Color.FromRgb(146, 150, 154))
+        : new SolidColorBrush(Color.FromRgb(103, 88, 68));
+
+    private static string SavePageMarkup(RichTextBox editor)
+    {
+        using var stream = new MemoryStream();
+        new TextRange(editor.Document.ContentStart, editor.Document.ContentEnd).Save(stream, DataFormats.Xaml);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void RestorePageMarkup(RichTextBox editor, string markup, string expectedText)
+    {
+        try
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(markup));
+            new TextRange(editor.Document.ContentStart, editor.Document.ContentEnd).Load(stream, DataFormats.Xaml);
+            if (ReadEditorText(editor).Equals(expectedText, StringComparison.Ordinal)) return;
+        }
+        catch { }
+        editor.Document.Blocks.Clear();
+        editor.Document.Blocks.Add(new Paragraph(new Run(expectedText)) { Margin = new Thickness(0) });
+    }
 
     private Grid CreatePageBand(string pageText, int row)
     {
@@ -261,12 +318,12 @@ public partial class MainWindow : Window
         var textSlot = placementTargetsBand && numberSlot == 0 ? 2 : 0;
         if (!string.IsNullOrWhiteSpace(parts[0]))
         {
-            var text = new TextBlock { Text = parts[0], FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(130, 134, 138)), VerticalAlignment = VerticalAlignment.Center, TextAlignment = textSlot == 2 ? TextAlignment.Right : TextAlignment.Left };
+            var text = new TextBlock { Text = parts[0], FontSize = 9, Foreground = GetPageBandBrush(), VerticalAlignment = VerticalAlignment.Center, TextAlignment = textSlot == 2 ? TextAlignment.Right : TextAlignment.Left };
             Grid.SetColumn(text, textSlot); grid.Children.Add(text);
         }
         if (numberInThisBand && placementTargetsBand)
         {
-            var number = new TextBlock { Text = parts[1], FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(153, 157, 161)), VerticalAlignment = VerticalAlignment.Center, TextAlignment = numberSlot switch { 1 => TextAlignment.Center, 2 => TextAlignment.Right, _ => TextAlignment.Left } };
+            var number = new TextBlock { Text = parts[1], FontSize = 9, Foreground = GetPageBandBrush(), VerticalAlignment = VerticalAlignment.Center, TextAlignment = numberSlot switch { 1 => TextAlignment.Center, 2 => TextAlignment.Right, _ => TextAlignment.Left } };
             Grid.SetColumn(number, numberSlot); grid.Children.Add(number);
         }
         Grid.SetRow(grid, row); return grid;
@@ -313,6 +370,7 @@ public partial class MainWindow : Window
         if (_loading || _book.Chapters.Count == 0 || _pageEditors.Count == 0) return;
         CurrentChapter.Pages = _pageEditors.Select(ReadEditorText).ToList();
         if (CurrentChapter.Pages.Count == 0) CurrentChapter.Pages = [""];
+        CurrentChapter.PageMarkup = _pageEditors.Select(SavePageMarkup).ToList();
         CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
     }
     private void QueueSave()
@@ -434,6 +492,8 @@ public partial class MainWindow : Window
         var startOffset = CurrentChapter.Pages.Take(pageIndex).Sum(p => p.Length);
         AdjustPageBreaks(startOffset, oldPage, current);
         CurrentChapter.Pages[pageIndex] = current;
+        while (CurrentChapter.PageMarkup.Count < CurrentChapter.Pages.Count) CurrentChapter.PageMarkup.Add("");
+        CurrentChapter.PageMarkup[pageIndex] = SavePageMarkup(editor);
         CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
         var count = CountWords(CurrentChapter.Text);
         var previousCount = CountWords(oldChapterText);
@@ -442,6 +502,7 @@ public partial class MainWindow : Window
         if (current.Length > PageCharacterCapacity())
         {
             CurrentChapter.Pages = PaginateText(CurrentChapter.Text, PageCharacterCapacity(), CurrentChapter.PageBreakOffsets);
+            CurrentChapter.PageMarkup = Enumerable.Repeat("", CurrentChapter.Pages.Count).ToList();
             CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
             BuildPageSheets(caretOffset);
         }
@@ -599,8 +660,10 @@ public partial class MainWindow : Window
     {
         if (_filePath is null)
         {
-            var dialog = new SaveFileDialog { Filter = "Nighttype manuscript (*.nighttype)|*.nighttype", DefaultExt = ".nighttype", FileName = SafeName(BookTitle.Text) };
+            var dialog = new SaveFileDialog { Filter = "Nighttype manuscript (*.nighttype)|*.nighttype|Word document (*.docx)|*.docx|PDF document (*.pdf)|*.pdf", DefaultExt = ".nighttype", FileName = SafeName(BookTitle.Text) };
             if (dialog.ShowDialog(this) != true) return;
+            var extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            if (extension is ".pdf" or ".docx") { ExportDocument(dialog.FileName, extension); return; }
             _filePath = dialog.FileName;
         }
         if (!SaveWorkspace(true, true)) return;
@@ -608,14 +671,35 @@ public partial class MainWindow : Window
 
     private void Import_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Text documents (*.txt;*.md)|*.txt;*.md|All files (*.*)|*.*", Title = "Import text into the current chapter" };
+        var dialog = new OpenFileDialog { Filter = "Supported documents (*.docx;*.pdf;*.txt;*.md)|*.docx;*.pdf;*.txt;*.md|Word document (*.docx)|*.docx|PDF document (*.pdf)|*.pdf|Text documents (*.txt;*.md)|*.txt;*.md|All files (*.*)|*.*", Title = "Import into the current chapter" };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
             SaveWorkspace(true);
-            var text = File.ReadAllText(dialog.FileName);
-            CurrentChapter.Text = text; CurrentChapter.PageBreakOffsets.Clear();
-            CurrentChapter.Pages = PaginateText(text, PageCharacterCapacity());
+            var extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            if (extension == ".docx")
+            {
+                var imported = DocumentFormatService.ImportDocx(dialog.FileName);
+                CurrentChapter.Pages = imported.Text;
+                CurrentChapter.PageMarkup = imported.Markup;
+                CurrentChapter.PageBreakOffsets = PageOffsets(CurrentChapter.Pages);
+            }
+            else if (extension == ".pdf")
+            {
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(dialog.FileName);
+                CurrentChapter.Pages = pdf.GetPages().Select(page => page.Text).ToList();
+                if (CurrentChapter.Pages.Count == 0) CurrentChapter.Pages = [""];
+                CurrentChapter.PageMarkup = Enumerable.Repeat("", CurrentChapter.Pages.Count).ToList();
+                CurrentChapter.PageBreakOffsets = PageOffsets(CurrentChapter.Pages);
+            }
+            else
+            {
+                var text = File.ReadAllText(dialog.FileName);
+                CurrentChapter.Pages = PaginateText(text, PageCharacterCapacity());
+                CurrentChapter.PageMarkup = Enumerable.Repeat("", CurrentChapter.Pages.Count).ToList();
+                CurrentChapter.PageBreakOffsets.Clear();
+            }
+            CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
             _loading = true; BuildPageSheets(); _loading = false; UpdateStats(); SaveWorkspace(true);
         }
         catch (Exception ex) { _loading = false; MessageBox.Show(this, ex.Message, "Import error", MessageBoxButton.OK, MessageBoxImage.Error); }
@@ -624,11 +708,12 @@ public partial class MainWindow : Window
     private void Export_Click(object sender, RoutedEventArgs e)
     {
         CaptureEditor();
-        var dialog = new SaveFileDialog { Filter = "Plain text (*.txt)|*.txt|Nighttype backup (*.json)|*.json|HTML manuscript (*.html)|*.html", FileName = SafeName(_book.Title) };
+        var dialog = new SaveFileDialog { Filter = "PDF document (*.pdf)|*.pdf|Word document (*.docx)|*.docx|Plain text (*.txt)|*.txt|HTML manuscript (*.html)|*.html|Nighttype backup (*.json)|*.json", FileName = SafeName(_book.Title) };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
             var ext = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            if (ext is ".pdf" or ".docx") { ExportDocument(dialog.FileName, ext); return; }
             if (ext == ".json") File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(_book, JsonOptions), Encoding.UTF8);
             else if (ext == ".html")
             {
@@ -641,6 +726,126 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export error", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
+
+    private static List<int> PageOffsets(IReadOnlyList<string> pages)
+    {
+        var offsets = new List<int>(); var total = 0;
+        for (var i = 0; i < pages.Count - 1; i++) { total += pages[i].Length; offsets.Add(total); }
+        return offsets;
+    }
+
+    private void ExportDocument(string path, string extension)
+    {
+        try
+        {
+            CaptureEditor();
+            var keepAppearance = ChooseExportAppearance(extension == ".pdf" ? "PDF" : "Word");
+            if (keepAppearance is null) return;
+            if (extension == ".docx") DocumentFormatService.ExportDocx(path, _book, keepAppearance.Value);
+            else ExportPdf(path, keepAppearance.Value);
+            SaveStatus.Text = $"{extension[1..].ToUpperInvariant()} exported";
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export error", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private bool? ChooseExportAppearance(string format)
+    {
+        var keep = new RadioButton { Content = "Keep Nighttype page color, headers, and text styling", IsChecked = true, Margin = new Thickness(0, 5, 0, 8) };
+        var white = new RadioButton { Content = "Clean white pages with dark text", Margin = new Thickness(0, 0, 0, 8) };
+        var panel = new StackPanel { Margin = new Thickness(15) };
+        panel.Children.Add(new TextBlock { Text = $"Choose how your {format} should look." });
+        panel.Children.Add(keep); panel.Children.Add(white);
+        var dialog = SmallDialog($"{format} appearance", panel, "Export");
+        var result = dialog.ShowDialog();
+        return result == true ? keep.IsChecked == true : null;
+    }
+
+    private void ExportPdf(string path, bool keepAppearance)
+    {
+        var pdf = new PdfSharp.Pdf.PdfDocument();
+        var pageNumber = 1;
+        foreach (var chapter in _book.Chapters)
+        {
+            var pages = chapter.Pages is { Count: > 0 } ? chapter.Pages : [chapter.Text ?? ""];
+            for (var i = 0; i < pages.Count; i++, pageNumber++)
+            {
+                var (width, height) = PageDimensions;
+                var page = pdf.AddPage();
+                page.Width = XUnit.FromPoint(width * .75); page.Height = XUnit.FromPoint(height * .75);
+                var png = RenderExportPage(chapter, i, pageNumber, keepAppearance);
+                using var stream = new MemoryStream(png);
+                using var image = XImage.FromStream(stream);
+                using var graphics = XGraphics.FromPdfPage(page);
+                graphics.DrawImage(image, 0, 0, page.Width.Point, page.Height.Point);
+            }
+        }
+        pdf.Save(path);
+    }
+
+    private byte[] RenderExportPage(Chapter chapter, int pageIndex, int pageNumber, bool keepAppearance)
+    {
+        var (width, height) = PageDimensions;
+        var theme = keepAppearance ? _book.PageTheme : "White";
+        Brush background = theme switch { "White" => Brushes.White, "Aged paper" => new SolidColorBrush(Color.FromRgb(232, 217, 191)), _ => new SolidColorBrush(Color.FromRgb(26, 27, 29)) };
+        Brush ink = theme switch { "White" => new SolidColorBrush(Color.FromRgb(34, 35, 36)), "Aged paper" => new SolidColorBrush(Color.FromRgb(55, 43, 29)), _ => GetInkBrush() };
+        Brush subtle = theme == "Dark" ? new SolidColorBrush(Color.FromRgb(146, 150, 154)) : new SolidColorBrush(Color.FromRgb(103, 88, 68));
+        var surface = new Border { Width = width, Height = height, Background = background, BorderBrush = theme == "Dark" ? GetPageBorderBrush() : Brushes.Transparent, BorderThickness = theme == "Dark" ? new Thickness(1) : new Thickness(0) };
+        var grid = new Grid { Margin = new Thickness(84, 62, 84, 58) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+        var globalStart = _book.Chapters.TakeWhile(c => c.Id != chapter.Id).Sum(c => c.Pages.Count);
+        var number = globalStart + pageIndex + 1;
+        var headerText = ResolvePageTemplate(_book.HeaderText, chapter, number);
+        var footerText = ResolvePageTemplate(_book.FooterText, chapter, number);
+        grid.Children.Add(ExportPageBand(headerText, _book.PageNumberPlacement.StartsWith("Header", StringComparison.OrdinalIgnoreCase) ? number.ToString() : null, _book.PageNumberPlacement, 0, subtle));
+        grid.Children.Add(ExportPageBand(footerText, _book.PageNumberPlacement.StartsWith("Footer", StringComparison.OrdinalIgnoreCase) ? number.ToString() : null, _book.PageNumberPlacement, 2, subtle));
+        var pages = chapter.Pages is { Count: > 0 } ? chapter.Pages : [chapter.Text ?? ""];
+        var markup = pageIndex < chapter.PageMarkup.Count ? chapter.PageMarkup[pageIndex] : "";
+        var richBox = new RichTextBox
+        {
+            IsReadOnly = true, IsDocumentEnabled = false, Background = Brushes.Transparent, Foreground = ink,
+            BorderThickness = new Thickness(0), Padding = new Thickness(0), FontSize = Math.Clamp(_book.EditorFontSize, 12, 28),
+            FontFamily = new FontFamily(string.IsNullOrWhiteSpace(_book.EditorFontFamily) ? "Cascadia Mono" : _book.EditorFontFamily)
+        };
+        richBox.Document = DocumentFormatService.RestoreDocument(markup, pages[pageIndex]);
+        foreach (var paragraph in richBox.Document.Blocks.OfType<Paragraph>())
+            if (double.IsNaN(paragraph.LineHeight)) paragraph.LineHeight = _book.LineSpacing switch { 1 => 34, 2 => 24, _ => double.NaN };
+        Grid.SetRow(richBox, 1); grid.Children.Add(richBox);
+        surface.Child = grid;
+        surface.Measure(new Size(width, height)); surface.Arrange(new Rect(0, 0, width, height)); surface.UpdateLayout();
+        var pixelWidth = (int)Math.Ceiling(width * 300 / 96); var pixelHeight = (int)Math.Ceiling(height * 300 / 96);
+        var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 300, 300, PixelFormats.Pbgra32);
+        bitmap.Render(surface);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = new MemoryStream(); encoder.Save(output); return output.ToArray();
+    }
+
+    private Grid ExportPageBand(string template, string? pageNumber, string placement, int row, Brush foreground)
+    {
+        var grid = new Grid();
+        for (var i = 0; i < 3; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (!string.IsNullOrWhiteSpace(template))
+        {
+            var isNumberBand = placement.StartsWith(row == 0 ? "Header" : "Footer", StringComparison.OrdinalIgnoreCase);
+            var numberSlot = placement.EndsWith("left", StringComparison.OrdinalIgnoreCase) ? 0 : placement.EndsWith("center", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+            var textSlot = isNumberBand && numberSlot == 0 ? 2 : 0;
+            var text = new TextBlock { Text = template, FontSize = 9, Foreground = foreground, TextAlignment = textSlot == 2 ? TextAlignment.Right : TextAlignment.Left };
+            Grid.SetColumn(text, textSlot); grid.Children.Add(text);
+        }
+        if (!string.IsNullOrWhiteSpace(pageNumber))
+        {
+            var slot = placement.EndsWith("left", StringComparison.OrdinalIgnoreCase) ? 0 : placement.EndsWith("center", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+            var number = new TextBlock { Text = pageNumber, FontSize = 9, Foreground = foreground, TextAlignment = slot switch { 1 => TextAlignment.Center, 2 => TextAlignment.Right, _ => TextAlignment.Left } };
+            Grid.SetColumn(number, slot); grid.Children.Add(number);
+        }
+        Grid.SetRow(grid, row); return grid;
+    }
+
+    private string ResolvePageTemplate(string template, Chapter chapter, int pageNumber) => template
+        .Replace("{chapter}", chapter.Title, StringComparison.OrdinalIgnoreCase)
+        .Replace("{document}", _book.Title, StringComparison.OrdinalIgnoreCase)
+        .Replace("{page}", pageNumber.ToString(), StringComparison.OrdinalIgnoreCase);
 
     private void Print_Click(object sender, RoutedEventArgs e)
     {
@@ -753,6 +958,10 @@ public partial class MainWindow : Window
         foreach (var option in new[] { "Header left", "Header center", "Header right", "Footer left", "Footer center", "Footer right" }) placement.Items.Add(option);
         placement.SelectedItem = _book.PageNumberPlacement;
         var size = new ComboBox { Width = 150, Margin = new Thickness(0, 4, 0, 10) }; size.Items.Add("A4"); size.Items.Add("Letter"); size.SelectedItem = _book.PaperSize;
+        var theme = new ComboBox { Width = 190, Margin = new Thickness(0, 4, 0, 10) };
+        foreach (var option in new[] { "Dark", "White", "Aged paper" }) theme.Items.Add(option);
+        theme.SelectedItem = _book.PageTheme;
+        if (theme.SelectedIndex < 0) theme.SelectedItem = "Dark";
         if (placement.SelectedIndex < 0) placement.SelectedItem = "Footer right";
         if (size.SelectedIndex < 0) size.SelectedItem = "A4";
         var panel = new StackPanel { Margin = new Thickness(15) };
@@ -760,12 +969,14 @@ public partial class MainWindow : Window
         panel.Children.Add(new TextBlock { Text = "Running footer" }); panel.Children.Add(footer);
         panel.Children.Add(new TextBlock { Text = "Page number position" }); panel.Children.Add(placement);
         panel.Children.Add(new TextBlock { Text = "Page size" }); panel.Children.Add(size);
+        panel.Children.Add(new TextBlock { Text = "Page color" }); panel.Children.Add(theme);
         panel.Children.Add(new TextBlock { Text = "Use {chapter}, {document}, or {page} in header and footer text.", Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) });
         var dialog = SmallDialog("Page headers and footers", panel, "Apply");
         if (dialog.ShowDialog() != true) return;
         _book.HeaderText = header.Text; _book.FooterText = footer.Text;
         _book.PageNumberPlacement = placement.SelectedItem?.ToString() ?? "Footer right";
         _book.PaperSize = size.SelectedItem?.ToString() ?? "A4";
+        _book.PageTheme = theme.SelectedItem?.ToString() ?? "Dark";
         CurrentChapter.Pages = PaginateText(CurrentChapter.Text, PageCharacterCapacity(), CurrentChapter.PageBreakOffsets);
         BuildPageSheets(); UpdateStats(); QueueSave();
     }

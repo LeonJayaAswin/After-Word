@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Nighttype")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f8bd8299524203aab43c1190335da9cc712fcb23")]
 [assembly: System.Reflection.AssemblyProductAttribute("Nighttype")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Nighttype")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
