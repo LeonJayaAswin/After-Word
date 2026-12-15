@@ -1,10 +1,14 @@
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml;
+using A = DocumentFormat.OpenXml.Drawing;
+using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
+using WP = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace Nighttype;
@@ -13,14 +17,40 @@ internal sealed record ImportedPages(List<string> Text, List<string> Markup);
 
 internal static class DocumentFormatService
 {
+    private const string FixedPageTextPrefix = "NIGHTTYPE-PAGE-TEXT:";
+    public const string FloatingMarkerPrefix = "\u2063";
+    private const string LegacyFloatingMarkerPrefix = "\uE000NTFLOAT:";
+    private const char FloatingMarkerSuffix = '\u2063';
+
+    public static string CreateFloatingMarker()
+    {
+        var marker = new StringBuilder(FloatingMarkerPrefix);
+        foreach (var value in Guid.NewGuid().ToByteArray())
+            for (var bit = 7; bit >= 0; bit--) marker.Append((value & (1 << bit)) == 0 ? '\u200B' : '\u200C');
+        marker.Append(FloatingMarkerSuffix);
+        return marker.ToString();
+    }
+
     public static ImportedPages ImportDocx(string path)
     {
         using var word = WordprocessingDocument.Open(path, false);
         var body = word.MainDocumentPart?.Document?.Body ?? throw new InvalidDataException("This Word file does not contain a document body.");
         var pages = new List<FlowDocument> { new() };
+        var fixedPageCount = 0;
         foreach (var element in body.ChildElements)
         {
             if (element is not W.Paragraph source) continue;
+            var fixedPageText = source.Descendants<WP.DocProperties>()
+                .Select(properties => properties.Description?.Value)
+                .FirstOrDefault(description => description?.StartsWith(FixedPageTextPrefix, StringComparison.Ordinal) == true);
+            if (fixedPageText is not null)
+            {
+                if (fixedPageCount > 0 || HasBlocks(pages[^1])) pages.Add(new FlowDocument());
+                fixedPageCount++;
+                var text = fixedPageText[FixedPageTextPrefix.Length..];
+                if (text.Length > 0) pages[^1].Blocks.Add(new Paragraph(new Run(text)) { Margin = new Thickness(0) });
+                continue;
+            }
             if (source.ParagraphProperties?.PageBreakBefore is not null && HasBlocks(pages[^1])) pages.Add(new FlowDocument());
             var paragraph = new Paragraph { Margin = ReadParagraphMargin(source.ParagraphProperties), TextAlignment = ReadAlignment(source.ParagraphProperties) };
             var didSplit = false;
@@ -99,20 +129,109 @@ internal static class DocumentFormatService
         main.Document.Save();
     }
 
+    public static void ExportFixedLayoutDocx(
+        string path,
+        Manuscript book,
+        double pageWidth,
+        double pageHeight,
+        Func<Chapter, int, int, bool, byte[]> renderPage,
+        bool keepPageAppearance)
+    {
+        using var package = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document);
+        var main = package.AddMainDocumentPart();
+        var document = new W.Document();
+        var body = new W.Body();
+        document.Append(body);
+
+        var pageNumber = 1;
+        foreach (var chapter in book.Chapters)
+        {
+            var pages = chapter.Pages is { Count: > 0 } ? chapter.Pages : [chapter.Text ?? ""];
+            for (var pageIndex = 0; pageIndex < pages.Count; pageIndex++, pageNumber++)
+            {
+                var imageBytes = renderPage(chapter, pageIndex, pageNumber, keepPageAppearance);
+                body.Append(FixedPageParagraph(main, imageBytes, pages[pageIndex], pageNumber, pageWidth, pageHeight));
+            }
+        }
+
+        body.Append(new W.SectionProperties(
+            new W.PageSize { Width = (uint)Math.Round(pageWidth * 15), Height = (uint)Math.Round(pageHeight * 15) },
+            new W.PageMargin { Top = 0, Bottom = 0, Left = 0, Right = 0, Header = 0, Footer = 0, Gutter = 0 }));
+        main.Document = document;
+        main.Document.Save();
+    }
+
+    private static W.Paragraph FixedPageParagraph(MainDocumentPart main, byte[] imageBytes, string pageText, int pageNumber, double pageWidth, double pageHeight)
+    {
+        var imagePart = main.AddImagePart(ImagePartType.Png);
+        using (var stream = new MemoryStream(imageBytes)) imagePart.FeedData(stream);
+        var relationshipId = main.GetIdOfPart(imagePart);
+        var cx = (long)Math.Round(pageWidth * 9525);
+        var cy = (long)Math.Round(pageHeight * 9525);
+        var drawingName = $"Nighttype page {pageNumber}";
+        var description = FixedPageTextPrefix + pageText;
+
+        var picture = new PIC.Picture(
+            new PIC.NonVisualPictureProperties(
+                new PIC.NonVisualDrawingProperties { Id = (uint)pageNumber, Name = drawingName, Description = description },
+                new PIC.NonVisualPictureDrawingProperties(new A.PictureLocks { NoChangeAspect = true })),
+            new PIC.BlipFill(new A.Blip { Embed = relationshipId }, new A.Stretch(new A.FillRectangle())),
+            new PIC.ShapeProperties(
+                new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = cx, Cy = cy }),
+                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }));
+
+        var anchor = new WP.Anchor(
+            new WP.SimplePosition { X = 0, Y = 0 },
+            new WP.HorizontalPosition(new WP.PositionOffset("0")) { RelativeFrom = WP.HorizontalRelativePositionValues.Page },
+            new WP.VerticalPosition(new WP.PositionOffset("0")) { RelativeFrom = WP.VerticalRelativePositionValues.Page },
+            new WP.Extent { Cx = cx, Cy = cy },
+            new WP.EffectExtent { LeftEdge = 0, TopEdge = 0, RightEdge = 0, BottomEdge = 0 },
+            new WP.WrapNone(),
+            new WP.DocProperties { Id = (uint)pageNumber, Name = drawingName, Description = description },
+            new WP.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
+            new A.Graphic(new A.GraphicData(picture) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
+        {
+            DistanceFromTop = 0,
+            DistanceFromBottom = 0,
+            DistanceFromLeft = 0,
+            DistanceFromRight = 0,
+            SimplePos = false,
+            RelativeHeight = (uint)pageNumber,
+            BehindDoc = true,
+            Locked = true,
+            LayoutInCell = true,
+            AllowOverlap = true
+        };
+
+        var properties = new W.ParagraphProperties();
+        if (pageNumber > 1) properties.PageBreakBefore = new W.PageBreakBefore();
+        properties.SpacingBetweenLines = new W.SpacingBetweenLines { Before = "0", After = "0", Line = "1", LineRule = W.LineSpacingRuleValues.Exact };
+        properties.Indentation = new W.Indentation { Left = "0", Right = "0" };
+        var paragraph = new W.Paragraph(properties);
+        paragraph.Append(new W.Run(new W.Drawing(anchor)));
+        return paragraph;
+    }
+
     public static FlowDocument RestoreDocument(string markup, string expectedText)
     {
-        var box = new RichTextBox { Document = PlainDocument(expectedText) };
-        if (!string.IsNullOrWhiteSpace(markup))
+        if (string.IsNullOrWhiteSpace(markup)) return PlainDocument(expectedText);
+
+        var document = PlainDocument(expectedText);
+        var box = new RichTextBox { Document = document };
+        var isValid = false;
+        try
         {
-            try
-            {
-                using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(markup));
-                new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Load(stream, DataFormats.Xaml);
-                if (ReadDocumentText(box.Document).Equals(expectedText, StringComparison.Ordinal)) return box.Document;
-            }
-            catch { }
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(markup));
+            new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Load(stream, DataFormats.Xaml);
+            isValid = ReadDocumentText(box.Document).Equals(expectedText, StringComparison.Ordinal);
+            document = box.Document;
         }
-        return PlainDocument(expectedText);
+        catch { }
+
+        // A FlowDocument can belong to only one RichTextBox. Detach it before
+        // returning so callers can safely install it in their own editor.
+        box.Document = new FlowDocument();
+        return isValid ? document : PlainDocument(expectedText);
     }
 
     public static string SaveDocument(FlowDocument document)
@@ -122,7 +241,50 @@ internal static class DocumentFormatService
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    public static string ReadDocumentText(FlowDocument document) => new TextRange(document.ContentStart, document.ContentEnd).Text.TrimEnd('\r', '\n');
+    public static string ReadDocumentText(FlowDocument document)
+    {
+        var text = new TextRange(document.ContentStart, document.ContentEnd).Text;
+        foreach (var figure in FindFloatingFigures(document).Reverse())
+        {
+            var marker = FindFloatingMarker(figure);
+            if (marker is null) continue;
+            var figureText = ReadFigureText(figure, marker);
+            var duplicateMarker = text.LastIndexOf(marker, StringComparison.Ordinal);
+            var originalMarker = text.IndexOf(marker, StringComparison.Ordinal);
+            if (duplicateMarker >= 0 && duplicateMarker != originalMarker)
+            {
+                text = text.Remove(duplicateMarker, marker.Length);
+                if (figureText.Length > 0)
+                {
+                    var duplicateText = text.IndexOf(figureText, duplicateMarker, StringComparison.Ordinal);
+                    if (duplicateText >= 0) text = text.Remove(duplicateText, figureText.Length);
+                }
+            }
+            text = text.Replace(marker, figureText, StringComparison.Ordinal);
+        }
+        return text.TrimEnd('\r', '\n');
+    }
+
+    public static IReadOnlyList<Figure> FindFloatingFigures(FlowDocument document) => document.Blocks.OfType<Paragraph>()
+        .SelectMany(paragraph => paragraph.Inlines.OfType<Figure>())
+        .Where(figure => FindFloatingMarker(figure) is not null)
+        .ToList();
+
+    public static string? FindFloatingMarker(Figure figure) => figure.Blocks.OfType<Paragraph>()
+        .SelectMany(paragraph => paragraph.Inlines.OfType<Run>())
+        .Select(run => run.Text)
+        .FirstOrDefault(value =>
+            (value.StartsWith(FloatingMarkerPrefix, StringComparison.Ordinal) && value.EndsWith(FloatingMarkerSuffix) && value.Length == 130) ||
+            (value.StartsWith(LegacyFloatingMarkerPrefix, StringComparison.Ordinal) && value.EndsWith('\uE001')));
+
+    public static string ReadFigureText(Figure figure, string marker)
+    {
+        var first = figure.Blocks.FirstBlock;
+        var last = figure.Blocks.LastBlock;
+        if (first is null || last is null) return "";
+        var text = new TextRange(first.ContentStart, last.ContentEnd).Text;
+        return text.Replace(marker, "", StringComparison.Ordinal).TrimEnd('\r', '\n');
+    }
 
     private static FlowDocument PlainDocument(string text) => new(new Paragraph(new Run(text)) { Margin = new Thickness(0) });
 

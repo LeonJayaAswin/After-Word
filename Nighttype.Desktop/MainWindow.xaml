@@ -126,6 +126,8 @@
                         <ComboBox x:Name="ModeBox" Width="128" SelectionChanged="Mode_Changed" SelectedIndex="0" Margin="3"/>
                         <Button Content="Undo" Click="Undo_Click" Style="{StaticResource QuietButton}" ToolTip="Undo (Ctrl+Z)"/>
                         <Button Content="Redo" Click="Redo_Click" Style="{StaticResource QuietButton}" ToolTip="Redo (Ctrl+Y)"/>
+                        <Button x:Name="MoveTextButton" Content="Move text" Click="MoveText_Click" Style="{StaticResource QuietButton}"
+                                ToolTip="Move a paragraph on the page; center guides appear while dragging"/>
                         <Border Width="1" Height="20" Background="#343638" Margin="5,0"/>
                         <Button Content="Find" Click="Find_Click" Style="{StaticResource QuietButton}" ToolTip="Find (Ctrl+F)"/>
                         <Button Content="Replace" Click="Replace_Click" Style="{StaticResource QuietButton}" ToolTip="Find and replace (Ctrl+H)"/>

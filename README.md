@@ -4,7 +4,7 @@ Nighttype is a native Windows desktop writing application. It opens as a Windows
 
 ## Run it
 
-Open [`Nighttype-Final/Nighttype.exe`](Nighttype-Final/Nighttype.exe). This build requires the **.NET 10 Windows Desktop Runtime**. To build from source with the .NET 10 SDK, open PowerShell in this folder and run `.\launch.ps1`.
+Open [`Nighttype-DragText/Nighttype.exe`](Nighttype-DragText/Nighttype.exe). This build requires the **.NET 10 Windows Desktop Runtime**. To build from source with the .NET 10 SDK, open PowerShell in this folder and run `.\launch.ps1`.
 
 ## Features
 
@@ -17,6 +17,7 @@ Open [`Nighttype-Final/Nighttype.exe`](Nighttype-Final/Nighttype.exe). This buil
 - A4 and Letter page sizes, writing typeface, type size, text tone, and spacing controls
 - Autosaved local recovery copy, named `.nighttype` manuscripts, and version snapshots
 - Editing tools including undo/redo, find, replace, spelling support, and clipboard editing
+- Optional paragraph move mode with center alignment guides; ordinary typing stays unchanged until enabled
 - Novel, short story, and screenplay modes, with screenplay formatting shortcuts
 - Story notes, writing timer, daily word goal, and focus mode
 - TXT, Markdown, DOCX, and text-based PDF import
@@ -27,4 +28,4 @@ Open [`Nighttype-Final/Nighttype.exe`](Nighttype-Final/Nighttype.exe). This buil
 
 Nighttype keeps a recovery copy locally while you write. **Save** creates or updates a portable `.nighttype` manuscript. If a named file can no longer be written, Nighttype preserves the recovery copy, reports which file was blocked, and lets you use Save As to choose another location.
 
-PDF and DOCX are available in the Import, Save As, and Export dialogs. Export asks whether to keep the current page theme and text appearance or use a clean white page. PDF uses high-resolution page images to keep the layout fixed, so its text is not selectable or searchable. DOCX remains editable and includes chapter/page breaks, headers, footers, page numbers, and paragraph alignment/spacing; Word may reflow it if fonts or layout settings differ. PDF import extracts embedded text and does not run OCR on scanned pages.
+PDF and DOCX are available in the Import, Save As, and Export dialogs. Export asks whether to keep the current page theme and text appearance or use a clean white page. DOCX defaults to fixed page images rendered by the same page renderer as PDF, preserving the page colors, headers, footers, page numbers, and text positions in Word. DOCX also offers an editable-text mode; Word can reflow that version if fonts or layout settings differ. Fixed-page DOCX pages include their text in image descriptions so importing them back into Nighttype restores the writing. PDF uses high-resolution page images, so its text is not selectable or searchable. PDF import extracts embedded text and does not run OCR on scanned pages.
