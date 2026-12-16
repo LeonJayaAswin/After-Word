@@ -22,15 +22,6 @@ internal static class DocumentFormatService
     private const string LegacyFloatingMarkerPrefix = "\uE000NTFLOAT:";
     private const char FloatingMarkerSuffix = '\u2063';
 
-    public static string CreateFloatingMarker()
-    {
-        var marker = new StringBuilder(FloatingMarkerPrefix);
-        foreach (var value in Guid.NewGuid().ToByteArray())
-            for (var bit = 7; bit >= 0; bit--) marker.Append((value & (1 << bit)) == 0 ? '\u200B' : '\u200C');
-        marker.Append(FloatingMarkerSuffix);
-        return marker.ToString();
-    }
-
     public static ImportedPages ImportDocx(string path)
     {
         using var word = WordprocessingDocument.Open(path, false);
@@ -285,6 +276,92 @@ internal static class DocumentFormatService
         var text = new TextRange(first.ContentStart, last.ContentEnd).Text;
         return text.Replace(marker, "", StringComparison.Ordinal).TrimEnd('\r', '\n');
     }
+
+    public static bool FlattenFloatingParagraphs(FlowDocument document)
+    {
+        var changed = false;
+        foreach (var figure in FindFloatingFigures(document).ToArray())
+        {
+            var marker = FindFloatingMarker(figure);
+            var paragraph = figure.Blocks.OfType<Paragraph>().FirstOrDefault();
+            if (marker is null || paragraph is null) continue;
+
+            var placeholder = FindMarkerPlaceholder(document.Blocks, marker);
+            var anchor = figure.Parent as Paragraph;
+            var targetBlocks = placeholder is null ? GetContainingBlocks(anchor) : GetContainingBlocks(placeholder);
+            if (targetBlocks is null) targetBlocks = document.Blocks;
+            var insertBefore = placeholder ?? anchor;
+
+            var markerRun = paragraph.Inlines.OfType<Run>().FirstOrDefault(run => run.Text == marker);
+            if (markerRun is not null) paragraph.Inlines.Remove(markerRun);
+            figure.Blocks.Remove(paragraph);
+
+            if (placeholder is not null)
+            {
+                var next = placeholder.NextBlock;
+                targetBlocks.Remove(placeholder);
+                if (next is not null) targetBlocks.InsertBefore(next, paragraph); else targetBlocks.Add(paragraph);
+            }
+            else if (insertBefore is not null && ReferenceEquals(insertBefore.Parent, targetBlocks))
+            {
+                targetBlocks.InsertBefore(insertBefore, paragraph);
+            }
+            else targetBlocks.Add(paragraph);
+
+            if (anchor is not null)
+            {
+                anchor.Inlines.Remove(figure);
+                if (anchor.Inlines.Count == 0 && GetContainingBlocks(anchor) is { } anchorBlocks)
+                    anchorBlocks.Remove(anchor);
+            }
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static Paragraph? FindMarkerPlaceholder(BlockCollection blocks, string marker)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Paragraph paragraph)
+            {
+                if (!paragraph.Inlines.OfType<Figure>().Any() && paragraph.Inlines.OfType<Run>().Any(run => run.Text == marker))
+                    return paragraph;
+            }
+            else if (block is Section section)
+            {
+                var nested = FindMarkerPlaceholder(section.Blocks, marker);
+                if (nested is not null) return nested;
+            }
+            else if (block is List list)
+            {
+                foreach (var item in list.ListItems)
+                {
+                    var nested = FindMarkerPlaceholder(item.Blocks, marker);
+                    if (nested is not null) return nested;
+                }
+            }
+            else if (block is Table table)
+            {
+                foreach (var row in table.RowGroups.SelectMany(group => group.Rows))
+                    foreach (var cell in row.Cells)
+                    {
+                        var nested = FindMarkerPlaceholder(cell.Blocks, marker);
+                        if (nested is not null) return nested;
+                    }
+            }
+        }
+        return null;
+    }
+
+    private static BlockCollection? GetContainingBlocks(Paragraph? paragraph) => paragraph?.Parent switch
+    {
+        FlowDocument document => document.Blocks,
+        Section section => section.Blocks,
+        ListItem listItem => listItem.Blocks,
+        TableCell tableCell => tableCell.Blocks,
+        _ => null
+    };
 
     private static FlowDocument PlainDocument(string text) => new(new Paragraph(new Run(text)) { Margin = new Thickness(0) });
 

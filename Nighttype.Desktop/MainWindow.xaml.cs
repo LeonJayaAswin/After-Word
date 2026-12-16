@@ -23,6 +23,7 @@ namespace Nighttype;
 public partial class MainWindow : Window
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly string[] FontFamilies = ["Cascadia Mono", "Consolas", "Courier New", "Segoe UI", "Georgia", "Times New Roman", "Special Elite", "Secret Service Typewriter"];
     private string _root;
     private string _sessionPath;
     private string _revisionPath;
@@ -31,25 +32,10 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _writingClock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly ObservableCollection<Chapter> _chapterItems = [];
     private readonly List<RichTextBox> _pageEditors = [];
-    private readonly Dictionary<RichTextBox, Canvas> _alignmentGuides = [];
-    private readonly Dictionary<RichTextBox, Canvas> _floatingTextLayers = [];
     private Manuscript _book = new();
     private string? _filePath;
     private bool _loading = true;
     private bool _focus;
-    private bool _moveTextMode;
-    private Paragraph? _movingParagraph;
-    private Figure? _movingFigure;
-    private RichTextBox? _movingEditor;
-    private Point _moveStartPoint;
-    private Rect _moveStartBounds;
-    private TextAlignment _moveStartAlignment;
-    private Brush? _moveStartBackground;
-    private double _moveStartFigureX;
-    private double _moveStartFigureY;
-    private double _moveFigureWidth;
-    private double _moveFigureHeight;
-    private bool _moveChanged;
     private bool _timerRunning;
     private int _sessionSeconds;
     private int _writingSeconds;
@@ -57,15 +43,28 @@ public partial class MainWindow : Window
     private int _todayWords;
     private int _activePage;
     private string _lastSaveError = "";
+    private string _fontSizeBeforeDropdown = "";
     private RichTextBox Editor => _pageEditors.Count == 0 ? throw new InvalidOperationException("No chapter page is loaded.") : _pageEditors[Math.Clamp(_activePage, 0, _pageEditors.Count - 1)];
     private string EditorText => ReadEditorText(Editor);
     private string ChapterText => string.Concat(CurrentChapter.Pages ?? []);
     private static string ReadEditorText(RichTextBox editor) => DocumentFormatService.ReadDocumentText(editor.Document);
 
+    private static FontFamily ResolveFontFamily(string? family)
+    {
+        var selected = string.IsNullOrWhiteSpace(family) ? "Cascadia Mono" : family;
+        return string.Equals(selected, "Special Elite", StringComparison.OrdinalIgnoreCase)
+            ? new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Special Elite")
+            : new FontFamily(selected);
+    }
+
     public MainWindow()
     {
         InitializeComponent();
         ModeBox.ItemsSource = new[] { "Novel", "Short story", "Screenplay" };
+        FontFamilyBox.ItemsSource = FontFamilies;
+        FontSizeBox.ItemsSource = new[] { "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "32", "36", "48" };
+        LineSpacingBox.ItemsSource = new[] { "1.0", "1.15", "1.5", "2.0" };
+        FontColorBox.ItemsSource = new[] { "Theme default", "Black", "White", "Dark gray", "Light gray", "Brown", "Blue", "Red" };
         _root = ChooseDataRoot(Environment.GetCommandLineArgs());
         _sessionPath = Path.Combine(_root, "recovery-session.json");
         _revisionPath = Path.Combine(_root, "revisions");
@@ -213,6 +212,11 @@ public partial class MainWindow : Window
         ChapterList.SelectedIndex = _book.ActiveChapter;
         ChapterTitle.Text = CurrentChapter.Title;
         ChapterEyebrow.Text = $"CHAPTER {(_book.ActiveChapter + 1):00}";
+        FontFamilyBox.SelectedItem = _book.EditorFontFamily;
+        if (FontFamilyBox.SelectedIndex < 0) FontFamilyBox.SelectedIndex = 0;
+        FontSizeBox.Text = Math.Round(_book.EditorFontSize).ToString();
+        LineSpacingBox.SelectedIndex = _book.LineSpacing switch { 0 => 2, 1 => 1, 2 => 0, 3 => 3, _ => 1 };
+        FontColorBox.SelectedIndex = 0;
         BuildPageSheets();
         BookSummary.Text = $"{_book.Chapters.Sum(c => CountWords(c.Text)):N0} words · {_book.Chapters.Count} chapter{(_book.Chapters.Count == 1 ? "" : "s")}";
         UpdateStats();
@@ -223,8 +227,7 @@ public partial class MainWindow : Window
 
     private void BuildPageSheets(int focusOffset = -1)
     {
-        EndParagraphMove(commit: true);
-        PageStack.Children.Clear(); _pageEditors.Clear(); _alignmentGuides.Clear(); _floatingTextLayers.Clear(); _activePage = 0;
+        PageStack.Children.Clear(); _pageEditors.Clear(); _activePage = 0;
         var pages = CurrentChapter.Pages;
         var (pageWidth, pageHeight) = PageDimensions;
         var globalStart = _book.Chapters.Take(_book.ActiveChapter).Sum(c => c.Pages.Count);
@@ -238,6 +241,11 @@ public partial class MainWindow : Window
                 CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 0, 22),
                 HorizontalAlignment = HorizontalAlignment.Center
             };
+            var pageMenu = new ContextMenu();
+            var deletePage = new MenuItem { Header = "Delete page", Tag = i };
+            deletePage.Click += DeletePage_Click;
+            pageMenu.Items.Add(deletePage);
+            page.ContextMenu = pageMenu;
             var layout = new Grid { Margin = new Thickness(84, 62, 84, 58) };
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -249,7 +257,7 @@ public partial class MainWindow : Window
             var editor = new RichTextBox
             {
                 Tag = i, Background = Brushes.Transparent, Foreground = GetInkBrush(), BorderThickness = new Thickness(0),
-                FontFamily = new FontFamily(string.IsNullOrWhiteSpace(_book.EditorFontFamily) ? "Cascadia Mono" : _book.EditorFontFamily),
+                FontFamily = ResolveFontFamily(_book.EditorFontFamily),
                 FontSize = Math.Clamp(_book.EditorFontSize, 12, 28), AcceptsTab = true, AcceptsReturn = true,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Padding = new Thickness(0), SelectionBrush = new SolidColorBrush(Color.FromRgb(160, 165, 170)),
@@ -257,24 +265,21 @@ public partial class MainWindow : Window
             };
             SpellCheck.SetIsEnabled(editor, true);
             var paragraph = new Paragraph(new Run(pages[i])) { Margin = new Thickness(0) };
-            paragraph.LineHeight = _book.LineSpacing switch { 1 => 34, 2 => 24, _ => double.NaN };
+            paragraph.LineHeight = _book.LineSpacing switch { 0 => Math.Max(30, _book.EditorFontSize * 1.8), 1 => Math.Max(27, _book.EditorFontSize * 1.6), 2 => Math.Max(23, _book.EditorFontSize * 1.35), 3 => Math.Max(22, _book.EditorFontSize * 1.15), _ => double.NaN };
             editor.Document.Blocks.Add(paragraph);
             if (i < CurrentChapter.PageMarkup.Count && !string.IsNullOrWhiteSpace(CurrentChapter.PageMarkup[i]))
                 RestorePageMarkup(editor, CurrentChapter.PageMarkup[i], pages[i]);
+            var migratedMarkup = DocumentFormatService.FlattenFloatingParagraphs(editor.Document);
+            var correctedColors = EnsureReadableTextColors(editor);
+            if (migratedMarkup || correctedColors)
+            {
+                while (CurrentChapter.PageMarkup.Count <= i) CurrentChapter.PageMarkup.Add("");
+                CurrentChapter.PageMarkup[i] = SavePageMarkup(editor);
+            }
             editor.TextChanged += Editor_TextChanged;
             editor.PreviewKeyDown += Editor_PreviewKeyDown;
             editor.GotKeyboardFocus += (_, _) => { _activePage = (int)editor.Tag; };
-            editor.PreviewMouseLeftButtonDown += MoveText_MouseDown;
-            editor.PreviewMouseMove += MoveText_MouseMove;
-            editor.PreviewMouseLeftButtonUp += MoveText_MouseUp;
-            editor.LostMouseCapture += MoveText_LostMouseCapture;
             Grid.SetRow(editor, 1); layout.Children.Add(editor);
-            var guideCanvas = new Canvas { IsHitTestVisible = false };
-            Grid.SetRow(guideCanvas, 1); layout.Children.Add(guideCanvas);
-            _alignmentGuides[editor] = guideCanvas;
-            var floatingLayer = CreateFloatingTextLayer(editor);
-            Grid.SetRow(floatingLayer, 1); layout.Children.Add(floatingLayer);
-            _floatingTextLayers[editor] = floatingLayer;
             _pageEditors.Add(editor);
             page.Child = layout; PageStack.Children.Add(page);
         }
@@ -522,7 +527,6 @@ public partial class MainWindow : Window
         while (CurrentChapter.PageMarkup.Count < CurrentChapter.Pages.Count) CurrentChapter.PageMarkup.Add("");
         CurrentChapter.PageMarkup[pageIndex] = SavePageMarkup(editor);
         CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
-        RefreshFloatingTextLayer(editor);
         var count = CountWords(CurrentChapter.Text);
         var previousCount = CountWords(oldChapterText);
         if (count > previousCount) _todayWords += count - previousCount;
@@ -632,6 +636,25 @@ public partial class MainWindow : Window
         RenderBook(); QueueSave();
     }
 
+    private void DeletePage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: int pageIndex } || pageIndex < 0 || pageIndex >= CurrentChapter.Pages.Count) return;
+        var answer = MessageBox.Show(this, $"Delete page {pageIndex + 1} and its text? This can be recovered from version history.", "Delete page", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes || !SaveWorkspace(true)) return;
+
+        CurrentChapter.Pages.RemoveAt(pageIndex);
+        if (CurrentChapter.Pages.Count == 0) CurrentChapter.Pages.Add("");
+        if (pageIndex < CurrentChapter.PageMarkup.Count) CurrentChapter.PageMarkup.RemoveAt(pageIndex);
+        CurrentChapter.PageMarkup = CurrentChapter.PageMarkup.Take(CurrentChapter.Pages.Count).ToList();
+        while (CurrentChapter.PageMarkup.Count < CurrentChapter.Pages.Count) CurrentChapter.PageMarkup.Add("");
+        CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
+        CurrentChapter.PageBreakOffsets = PageOffsets(CurrentChapter.Pages);
+        var caretOffset = CurrentChapter.Pages.Take(Math.Min(pageIndex, CurrentChapter.Pages.Count)).Sum(page => page.Length);
+        BuildPageSheets(caretOffset);
+        UpdateStats();
+        QueueSave();
+    }
+
     private void ChapterTitle_Changed(object sender, TextChangedEventArgs e)
     {
         if (_loading || _book.Chapters.Count == 0) return;
@@ -697,42 +720,6 @@ public partial class MainWindow : Window
         if (!SaveWorkspace(true, true)) return;
     }
 
-    private void Import_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Filter = "Supported documents (*.docx;*.pdf;*.txt;*.md)|*.docx;*.pdf;*.txt;*.md|Word document (*.docx)|*.docx|PDF document (*.pdf)|*.pdf|Text documents (*.txt;*.md)|*.txt;*.md|All files (*.*)|*.*", Title = "Import into the current chapter" };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            SaveWorkspace(true);
-            var extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
-            if (extension == ".docx")
-            {
-                var imported = DocumentFormatService.ImportDocx(dialog.FileName);
-                CurrentChapter.Pages = imported.Text;
-                CurrentChapter.PageMarkup = imported.Markup;
-                CurrentChapter.PageBreakOffsets = PageOffsets(CurrentChapter.Pages);
-            }
-            else if (extension == ".pdf")
-            {
-                using var pdf = UglyToad.PdfPig.PdfDocument.Open(dialog.FileName);
-                CurrentChapter.Pages = pdf.GetPages().Select(page => page.Text).ToList();
-                if (CurrentChapter.Pages.Count == 0) CurrentChapter.Pages = [""];
-                CurrentChapter.PageMarkup = Enumerable.Repeat("", CurrentChapter.Pages.Count).ToList();
-                CurrentChapter.PageBreakOffsets = PageOffsets(CurrentChapter.Pages);
-            }
-            else
-            {
-                var text = File.ReadAllText(dialog.FileName);
-                CurrentChapter.Pages = PaginateText(text, PageCharacterCapacity());
-                CurrentChapter.PageMarkup = Enumerable.Repeat("", CurrentChapter.Pages.Count).ToList();
-                CurrentChapter.PageBreakOffsets.Clear();
-            }
-            CurrentChapter.Text = string.Concat(CurrentChapter.Pages);
-            _loading = true; BuildPageSheets(); _loading = false; UpdateStats(); SaveWorkspace(true);
-        }
-        catch (Exception ex) { _loading = false; MessageBox.Show(this, ex.Message, "Import error", MessageBoxButton.OK, MessageBoxImage.Error); }
-    }
-
     private void Export_Click(object sender, RoutedEventArgs e)
     {
         CaptureEditor();
@@ -784,8 +771,9 @@ public partial class MainWindow : Window
 
     private (bool KeepAppearance, bool FixedDocxLayout)? ChooseExportAppearance(bool isDocx)
     {
-        var keep = new RadioButton { Content = "Keep Nighttype page color, headers, and text styling", IsChecked = true, Margin = new Thickness(0, 5, 0, 8) };
-        var white = new RadioButton { Content = "Clean white pages with dark text", Margin = new Thickness(0, 0, 0, 8) };
+        var optionForeground = (Brush)FindResource("TextBrush");
+        var keep = new RadioButton { Content = "Keep Nighttype page color, headers, and text styling", Foreground = optionForeground, IsChecked = true, Margin = new Thickness(0, 5, 0, 8) };
+        var white = new RadioButton { Content = "Clean white pages with dark text", Foreground = optionForeground, Margin = new Thickness(0, 0, 0, 8) };
         var panel = new StackPanel { Margin = new Thickness(15) };
         panel.Children.Add(new TextBlock { Text = $"Choose how your {(isDocx ? "Word document" : "PDF")} should look." });
         panel.Children.Add(keep); panel.Children.Add(white);
@@ -851,14 +839,14 @@ public partial class MainWindow : Window
         {
             IsReadOnly = true, IsDocumentEnabled = false, Background = Brushes.Transparent, Foreground = ink,
             BorderThickness = new Thickness(0), Padding = new Thickness(0), FontSize = Math.Clamp(_book.EditorFontSize, 12, 28),
-            FontFamily = new FontFamily(string.IsNullOrWhiteSpace(_book.EditorFontFamily) ? "Cascadia Mono" : _book.EditorFontFamily)
+            FontFamily = ResolveFontFamily(_book.EditorFontFamily)
         };
         richBox.Document = DocumentFormatService.RestoreDocument(markup, pages[pageIndex]);
         foreach (var paragraph in richBox.Document.Blocks.OfType<Paragraph>())
-            if (double.IsNaN(paragraph.LineHeight)) paragraph.LineHeight = _book.LineSpacing switch { 1 => 34, 2 => 24, _ => double.NaN };
+            if (double.IsNaN(paragraph.LineHeight)) paragraph.LineHeight = _book.LineSpacing switch { 0 => Math.Max(30, _book.EditorFontSize * 1.8), 1 => Math.Max(27, _book.EditorFontSize * 1.6), 2 => Math.Max(23, _book.EditorFontSize * 1.35), 3 => Math.Max(22, _book.EditorFontSize * 1.15), _ => double.NaN };
         Grid.SetRow(richBox, 1); grid.Children.Add(richBox);
-        var exportFloatingLayer = CreateFloatingTextLayer(richBox);
-        Grid.SetRow(exportFloatingLayer, 1); grid.Children.Add(exportFloatingLayer);
+        DocumentFormatService.FlattenFloatingParagraphs(richBox.Document);
+        EnsureReadableTextColors(richBox, theme);
         surface.Child = grid;
         surface.Measure(new Size(width, height)); surface.Arrange(new Rect(0, 0, width, height)); surface.UpdateLayout();
         var pixelWidth = (int)Math.Ceiling(width * 300 / 96); var pixelHeight = (int)Math.Ceiling(height * 300 / 96);
@@ -958,11 +946,34 @@ public partial class MainWindow : Window
             row.Children.Add(new TextBlock { Text = entry.Time.ToString("ddd, d MMM · HH:mm"), FontSize = 9, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 3, 0, 0) });
             list.Items.Add(new ListBoxItem { Content = row, Tag = entry });
         }
-        var restore = new Button { Content = "Restore selected version", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12) };
+        var restore = new Button { Content = "Restore selected version", Margin = new Thickness(5, 12, 5, 12) };
+        var delete = new Button { Content = "Delete selected version", Margin = new Thickness(5, 12, 12, 12) };
         var w = new Window { Title = "Version history", Width = 600, Height = 470, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("WindowBg"), Foreground = (Brush)FindResource("TextBrush"), FontFamily = new FontFamily("Segoe UI Variable") };
-        var root = new DockPanel(); DockPanel.SetDock(restore, Dock.Bottom); root.Children.Add(restore); root.Children.Add(list); w.Content = root;
-        restore.IsEnabled = files.Length > 0;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(restore); actions.Children.Add(delete);
+        var root = new DockPanel(); DockPanel.SetDock(actions, Dock.Bottom); root.Children.Add(actions); root.Children.Add(list); w.Content = root;
+        void UpdateActions()
+        {
+            var hasSelection = list.SelectedItem is ListBoxItem { Tag: RevisionEntry };
+            restore.IsEnabled = hasSelection;
+            delete.IsEnabled = hasSelection;
+        }
+        list.SelectionChanged += (_, _) => UpdateActions();
+        UpdateActions();
         restore.Click += (_, _) => { if (list.SelectedItem is not ListBoxItem { Tag: RevisionEntry selected }) return; try { SaveWorkspace(true); _book = JsonSerializer.Deserialize<Manuscript>(File.ReadAllText(selected.Path)) ?? _book; _filePath = null; RenderBook(); SaveWorkspace(true); w.Close(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Restore error"); } };
+        delete.Click += (_, _) =>
+        {
+            if (list.SelectedItem is not ListBoxItem { Tag: RevisionEntry selected }) return;
+            var answer = MessageBox.Show(w, $"Permanently delete the saved version from {selected.Time:g}?", "Delete version", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+            try
+            {
+                File.Delete(selected.Path);
+                list.Items.Remove(list.SelectedItem);
+                UpdateActions();
+            }
+            catch (Exception ex) { MessageBox.Show(w, ex.Message, "Delete version error", MessageBoxButton.OK, MessageBoxImage.Error); }
+        };
         w.ShowDialog();
     }
 
@@ -971,7 +982,7 @@ public partial class MainWindow : Window
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         var font = new ComboBox { Width = 190, Margin = new Thickness(0, 4, 0, 10) };
-        foreach (var name in new[] { "Cascadia Mono", "Consolas", "Segoe UI", "Georgia" }) font.Items.Add(name);
+        foreach (var name in FontFamilies) font.Items.Add(name);
         font.SelectedItem = _book.EditorFontFamily;
         if (font.SelectedIndex < 0) font.SelectedIndex = 0;
         var size = new TextBox { Text = _book.EditorFontSize.ToString(), Width = 70, Margin = new Thickness(0, 4, 0, 10) };
@@ -1039,6 +1050,212 @@ public partial class MainWindow : Window
 
     private void Undo_Click(object sender, RoutedEventArgs e) { if (Editor.CanUndo) Editor.Undo(); Editor.Focus(); }
     private void Redo_Click(object sender, RoutedEventArgs e) { if (Editor.CanRedo) Editor.Redo(); Editor.Focus(); }
+
+    private void ParagraphAlignment_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pageEditors.Count == 0 || sender is not Button { Tag: string choice }) return;
+        var alignment = choice switch
+        {
+            "Center" => TextAlignment.Center,
+            "Right" => TextAlignment.Right,
+            "Justify" => TextAlignment.Justify,
+            _ => TextAlignment.Left
+        };
+        var editor = Editor;
+        var start = editor.Selection.Start;
+        var end = editor.Selection.End;
+        var view = CaptureEditorView(editor);
+        var paragraphs = GetSelectedParagraphs(editor);
+        foreach (var paragraph in paragraphs) paragraph.TextAlignment = alignment;
+        if (paragraphs.Length > 0)
+        {
+            CaptureEditor();
+            QueueSave();
+        }
+        RestoreEditorView(editor, view);
+    }
+
+    private sealed record EditorView(TextPointer Start, TextPointer End, double Horizontal, double Vertical);
+    private EditorView CaptureEditorView(RichTextBox editor) => new(editor.Selection.Start, editor.Selection.End,
+        PageScroll.HorizontalOffset, PageScroll.VerticalOffset);
+
+    private void RestoreEditorView(RichTextBox editor, EditorView view)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            editor.Focus();
+            try { editor.Selection.Select(view.Start, view.End); } catch (InvalidOperationException) { }
+            PageScroll.ScrollToHorizontalOffset(view.Horizontal);
+            PageScroll.ScrollToVerticalOffset(view.Vertical);
+        }));
+    }
+
+    private Paragraph[] GetSelectedParagraphs(RichTextBox editor)
+    {
+        var start = editor.Selection.Start;
+        var end = editor.Selection.End;
+        var paragraphs = EnumerateParagraphs(editor.Document.Blocks)
+            .Where(paragraph => paragraph.ContentStart.CompareTo(end) <= 0 && paragraph.ContentEnd.CompareTo(start) >= 0)
+            .ToArray();
+        return paragraphs.Length == 0 && editor.CaretPosition.Paragraph is { } caretParagraph ? [caretParagraph] : paragraphs;
+    }
+
+    private void FontFamilyBox_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || FontFamilyBox.SelectedItem is not string family) return;
+        ApplyTextProperty(TextElement.FontFamilyProperty, ResolveFontFamily(family));
+    }
+
+    private void FontSizeBox_Opened(object sender, EventArgs e) => _fontSizeBeforeDropdown = FontSizeBox.Text;
+
+    private void FontSizeBox_Closed(object sender, EventArgs e)
+    {
+        if (!_loading && FontSizeBox.Text != _fontSizeBeforeDropdown && double.TryParse(FontSizeBox.Text, out var size) && size is >= 6 and <= 96)
+            ApplyTextProperty(TextElement.FontSizeProperty, size);
+    }
+
+    private void FontSizeBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || _loading || !double.TryParse(FontSizeBox.Text, out var size) || size is < 6 or > 96) return;
+        ApplyTextProperty(TextElement.FontSizeProperty, size);
+        e.Handled = true;
+    }
+
+    private void FontSizeBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (!_loading && double.TryParse(FontSizeBox.Text, out var size) && size is >= 6 and <= 96 && FontSizeBox.Text != _fontSizeBeforeDropdown)
+            ApplyTextProperty(TextElement.FontSizeProperty, size);
+    }
+
+    private void FontColorBox_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || FontColorBox.SelectedItem is not string name) return;
+        Brush brush = name switch
+        {
+            "Theme default" => GetInkBrush(), "Black" => Brushes.Black, "White" => Brushes.White, "Dark gray" => Brushes.DimGray,
+            "Light gray" => Brushes.LightGray, "Brown" => new SolidColorBrush(Color.FromRgb(112, 73, 43)),
+            "Blue" => Brushes.RoyalBlue, _ => Brushes.IndianRed
+        };
+        ApplyTextProperty(TextElement.ForegroundProperty, brush);
+    }
+
+    private void LineSpacingBox_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LineSpacingBox.SelectedItem is not string value || !double.TryParse(value, out var spacing) || _pageEditors.Count == 0) return;
+        var editor = Editor;
+        var view = CaptureEditorView(editor);
+        foreach (var paragraph in GetSelectedParagraphs(editor))
+        {
+            var size = double.IsNaN(paragraph.FontSize) ? editor.FontSize : paragraph.FontSize;
+            paragraph.LineHeight = Math.Max(1, size * spacing);
+        }
+        _book.LineSpacing = spacing switch { >= 1.75 => 3, >= 1.3 => 0, >= 1.1 => 1, _ => 2 };
+        CaptureEditor(); QueueSave(); RestoreEditorView(editor, view);
+    }
+
+    private void ApplyTextProperty(DependencyProperty property, object value)
+    {
+        if (_loading || _pageEditors.Count == 0) return;
+        var editor = Editor;
+        var view = CaptureEditorView(editor);
+        if (view.Start.CompareTo(view.End) == 0)
+            editor.Selection.ApplyPropertyValue(property, value);
+        else
+            new TextRange(view.Start, view.End).ApplyPropertyValue(property, value);
+        CaptureEditor(); QueueSave(); RestoreEditorView(editor, view);
+    }
+
+    private bool EnsureReadableTextColors(RichTextBox editor, string? theme = null)
+    {
+        var pageColor = theme switch
+        {
+            "White" => Colors.White,
+            "Aged paper" => Color.FromRgb(232, 217, 191),
+            "Dark" => Color.FromRgb(26, 27, 29),
+            _ => ((SolidColorBrush)GetPageBrush()).Color
+        };
+        var fallback = theme switch
+        {
+            "White" => Color.FromRgb(34, 35, 36),
+            "Aged paper" => Color.FromRgb(55, 43, 29),
+            _ => ((SolidColorBrush)GetInkBrush()).Color
+        };
+        var ink = new SolidColorBrush(fallback);
+        var changed = false;
+        if (editor.Document.ReadLocalValue(TextElement.ForegroundProperty) != DependencyProperty.UnsetValue &&
+            editor.Document.Foreground is SolidColorBrush documentBrush && Contrast(pageColor, documentBrush.Color) < 4.5)
+        { editor.Document.Foreground = ink; changed = true; }
+        foreach (var section in EnumerateSections(editor.Document.Blocks))
+            if (section.ReadLocalValue(TextElement.ForegroundProperty) != DependencyProperty.UnsetValue &&
+                section.Foreground is SolidColorBrush sectionBrush && Contrast(pageColor, sectionBrush.Color) < 4.5)
+            { section.Foreground = ink; changed = true; }
+        foreach (var paragraph in EnumerateParagraphs(editor.Document.Blocks))
+        {
+            if (paragraph.ReadLocalValue(TextElement.ForegroundProperty) != DependencyProperty.UnsetValue &&
+                paragraph.Foreground is SolidColorBrush paragraphBrush && Contrast(pageColor, paragraphBrush.Color) < 4.5)
+            { paragraph.Foreground = ink; changed = true; }
+            foreach (var inline in EnumerateInlineElements(paragraph.Inlines))
+                if (inline.ReadLocalValue(TextElement.ForegroundProperty) != DependencyProperty.UnsetValue &&
+                    inline.Foreground is SolidColorBrush brush && Contrast(pageColor, brush.Color) < 4.5)
+                { inline.Foreground = ink; changed = true; }
+        }
+        return changed;
+    }
+
+    private static IEnumerable<Inline> EnumerateInlineElements(InlineCollection inlines)
+    {
+        foreach (var inline in inlines)
+        {
+            yield return inline;
+            if (inline is Span span)
+                foreach (var nested in EnumerateInlineElements(span.Inlines)) yield return nested;
+        }
+    }
+
+    private static IEnumerable<Section> EnumerateSections(BlockCollection blocks)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Section section)
+            {
+                yield return section;
+                foreach (var nested in EnumerateSections(section.Blocks)) yield return nested;
+            }
+            else if (block is List list)
+                foreach (var item in list.ListItems)
+                    foreach (var nested in EnumerateSections(item.Blocks)) yield return nested;
+            else if (block is Table table)
+                foreach (var cell in table.RowGroups.SelectMany(group => group.Rows).SelectMany(row => row.Cells))
+                    foreach (var nested in EnumerateSections(cell.Blocks)) yield return nested;
+        }
+    }
+
+    private static double Contrast(Color a, Color b)
+    {
+        static double L(Color c)
+        {
+            static double C(byte v) { var x = v / 255d; return x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); }
+            return .2126 * C(c.R) + .7152 * C(c.G) + .0722 * C(c.B);
+        }
+        var x = L(a); var y = L(b);
+        return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
+
+    private static IEnumerable<Paragraph> EnumerateParagraphs(BlockCollection blocks)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Paragraph paragraph) yield return paragraph;
+            else if (block is Section section)
+                foreach (var child in EnumerateParagraphs(section.Blocks)) yield return child;
+            else if (block is List list)
+                foreach (var item in list.ListItems)
+                    foreach (var child in EnumerateParagraphs(item.Blocks)) yield return child;
+            else if (block is Table table)
+                foreach (var cell in table.RowGroups.SelectMany(group => group.Rows).SelectMany(row => row.Cells))
+                    foreach (var child in EnumerateParagraphs(cell.Blocks)) yield return child;
+        }
+    }
 
     private void FindNext(string query)
     {
@@ -1114,326 +1331,6 @@ public partial class MainWindow : Window
         _timerRunning = !_timerRunning;
         if (_timerRunning) _writingClock.Start(); else _writingClock.Stop();
         TimerButton.Content = _timerRunning ? $"Pause · {TimeSpan.FromSeconds(_writingSeconds):mm\\:ss}" : (_writingSeconds > 0 ? $"Resume · {TimeSpan.FromSeconds(_writingSeconds):mm\\:ss}" : "Start timer");
-    }
-
-    private void MoveText_Click(object sender, RoutedEventArgs e)
-    {
-        _moveTextMode = !_moveTextMode;
-        if (!_moveTextMode) EndParagraphMove(commit: true);
-        MoveTextButton.Content = _moveTextMode ? "Done moving" : "Move text";
-        MoveTextButton.Style = (Style)FindResource(_moveTextMode ? "OutlineButton" : "QuietButton");
-        MoveTextButton.ToolTip = _moveTextMode
-            ? "Drag a paragraph to move it; click Done moving to return to typing"
-            : "Move a paragraph on the page; center guides appear while dragging";
-        foreach (var editor in _pageEditors)
-            editor.Cursor = _moveTextMode ? Cursors.SizeAll : null;
-        SaveStatus.Text = _moveTextMode ? "Move mode · drag a paragraph" : "Ready to write";
-    }
-
-    private void MoveText_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (!_moveTextMode || e.ChangedButton != MouseButton.Left || sender is not RichTextBox editor) return;
-        e.Handled = true;
-        var point = e.GetPosition(editor);
-        var figure = FindFloatingFigureAtPoint(editor, point);
-        var pointer = editor.GetPositionFromPoint(point, snapToText: true);
-        var paragraph = figure?.Blocks.OfType<Paragraph>().FirstOrDefault() ?? FindParagraph(pointer);
-        if (paragraph is null) return;
-
-        var startPoint = e.GetPosition(editor);
-        if (figure is null)
-        {
-            _moveStartBounds = GetParagraphBounds(paragraph);
-            try { figure = FloatParagraph(editor, paragraph, _moveStartBounds); }
-            catch (InvalidOperationException ex) { SaveStatus.Text = ex.Message; return; }
-        }
-        _movingEditor = editor;
-        _movingParagraph = paragraph;
-        _moveStartPoint = startPoint;
-        _movingFigure = figure;
-        _moveFigureWidth = figure.Width.IsAuto ? _moveStartBounds.Width : figure.Width.Value;
-        _moveFigureHeight = GetFloatingFigureHeight(figure);
-        _moveStartFigureX = figure.HorizontalOffset;
-        _moveStartFigureY = figure.VerticalOffset;
-        _moveStartBounds = new Rect(_moveStartFigureX, _moveStartFigureY, Math.Max(1, _moveFigureWidth), Math.Max(1, _moveFigureHeight));
-        _moveStartAlignment = paragraph.TextAlignment;
-        _moveStartBackground = paragraph.Background;
-        _moveChanged = false;
-        paragraph.Background = new SolidColorBrush(Color.FromArgb(42, 85, 190, 205));
-        _activePage = (int)editor.Tag;
-        editor.CaptureMouse();
-        Mouse.OverrideCursor = Cursors.SizeAll;
-    }
-
-    private void MoveText_MouseMove(object sender, MouseEventArgs e)
-    {
-        if (!_moveTextMode || _movingEditor is not { } editor || _movingParagraph is not { } paragraph || _movingFigure is not { } figure || !ReferenceEquals(sender, editor)) return;
-        if (e.LeftButton != MouseButtonState.Pressed) { EndParagraphMove(commit: true); return; }
-
-        var point = e.GetPosition(editor);
-        var dx = point.X - _moveStartPoint.X;
-        var dy = point.Y - _moveStartPoint.Y;
-        var minX = -_moveStartFigureX;
-        var maxX = Math.Max(minX, editor.ActualWidth - _moveFigureWidth - _moveStartFigureX);
-        var minY = -_moveStartFigureY;
-        var maxY = Math.Max(minY, editor.ActualHeight - _moveFigureHeight - _moveStartFigureY);
-        dx = Math.Clamp(dx, minX, maxX);
-        dy = Math.Clamp(dy, minY, maxY);
-
-        const double guideSnapDistance = 10;
-        var boundsCenterX = _moveStartFigureX + _moveFigureWidth / 2;
-        var boundsCenterY = _moveStartFigureY + _moveFigureHeight / 2;
-        var snapX = Math.Abs(boundsCenterX + dx - editor.ActualWidth / 2) <= guideSnapDistance;
-        var snapY = Math.Abs(boundsCenterY + dy - editor.ActualHeight / 2) <= guideSnapDistance;
-        figure.HorizontalOffset = snapX ? (editor.ActualWidth - _moveFigureWidth) / 2 : _moveStartFigureX + dx;
-        figure.VerticalOffset = snapY ? (editor.ActualHeight - _moveFigureHeight) / 2 : _moveStartFigureY + dy;
-        if (_floatingTextLayers.TryGetValue(editor, out var layer))
-        {
-            foreach (var visual in layer.Children.OfType<TextBlock>().Where(x => ReferenceEquals(x.Tag, figure)))
-            {
-                Canvas.SetLeft(visual, figure.HorizontalOffset);
-                Canvas.SetTop(visual, figure.VerticalOffset);
-            }
-        }
-        paragraph.TextAlignment = snapX ? TextAlignment.Center : _moveStartAlignment;
-        _moveChanged = _moveChanged || Math.Abs(dx) > 2 || Math.Abs(dy) > 2;
-        DrawAlignmentGuides(editor, snapX, snapY);
-    }
-
-    private void MoveText_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        if (_movingEditor is null || !ReferenceEquals(sender, _movingEditor)) return;
-        e.Handled = true;
-        EndParagraphMove(commit: true);
-    }
-
-    private void MoveText_LostMouseCapture(object sender, MouseEventArgs e)
-    {
-        if (_movingEditor is not null && ReferenceEquals(sender, _movingEditor)) EndParagraphMove(commit: true);
-    }
-
-    private void EndParagraphMove(bool commit)
-    {
-        var editor = _movingEditor;
-        var paragraph = _movingParagraph;
-        var changed = _moveChanged;
-        _movingFigure = null;
-        if (paragraph is not null) paragraph.Background = _moveStartBackground;
-        if (editor is not null && _alignmentGuides.TryGetValue(editor, out var guides)) guides.Children.Clear();
-        _movingEditor = null;
-        _movingParagraph = null;
-        _moveChanged = false;
-        if (editor is not null && editor.IsMouseCaptured) editor.ReleaseMouseCapture();
-        Mouse.OverrideCursor = null;
-
-        if (commit && changed && editor?.Tag is int pageIndex && pageIndex < CurrentChapter.PageMarkup.Count)
-        {
-            CurrentChapter.PageMarkup[pageIndex] = SavePageMarkup(editor);
-            QueueSave();
-        }
-    }
-
-    private void DrawAlignmentGuides(RichTextBox editor, bool verticalCenter, bool horizontalCenter)
-    {
-        if (!_alignmentGuides.TryGetValue(editor, out var canvas)) return;
-        canvas.Children.Clear();
-        var guideBrush = new SolidColorBrush(Color.FromRgb(81, 198, 211));
-        if (verticalCenter)
-            canvas.Children.Add(new Line { X1 = editor.ActualWidth / 2, X2 = editor.ActualWidth / 2, Y1 = 0, Y2 = editor.ActualHeight, Stroke = guideBrush, StrokeThickness = 1, StrokeDashArray = [3, 3] });
-        if (horizontalCenter)
-            canvas.Children.Add(new Line { X1 = 0, X2 = editor.ActualWidth, Y1 = editor.ActualHeight / 2, Y2 = editor.ActualHeight / 2, Stroke = guideBrush, StrokeThickness = 1, StrokeDashArray = [3, 3] });
-    }
-
-    private static Paragraph? FindParagraph(TextPointer? pointer)
-    {
-        for (var element = pointer?.Parent as TextElement; element is not null; element = element.Parent as TextElement)
-            if (element is Paragraph paragraph) return paragraph;
-        return null;
-    }
-
-    private static Figure? FindFloatingFigure(TextPointer? pointer)
-    {
-        for (var element = pointer?.Parent as TextElement; element is not null; element = element.Parent as TextElement)
-            if (element is Figure figure && DocumentFormatService.FindFloatingMarker(figure) is not null) return figure;
-        return null;
-    }
-
-    private Figure FloatParagraph(RichTextBox editor, Paragraph paragraph, Rect textBounds)
-    {
-        var blocks = GetContainingBlocks(paragraph);
-        if (blocks is null)
-            throw new InvalidOperationException("This paragraph is inside a layout that cannot be moved safely.");
-
-        var wasLoading = _loading;
-        _loading = true;
-        var next = paragraph.NextBlock;
-        var marker = DocumentFormatService.CreateFloatingMarker();
-        var flowHeight = GetParagraphFlowHeight(paragraph);
-        var originalMargin = paragraph.Margin;
-        blocks.Remove(paragraph);
-
-        var placeholder = new Paragraph { FontSize = 1, LineHeight = flowHeight, Margin = originalMargin };
-        placeholder.Inlines.Add(new Run(marker) { FontSize = 1, Foreground = Brushes.Transparent });
-        if (next is not null) blocks.InsertBefore(next, placeholder); else blocks.Add(placeholder);
-
-        paragraph.Inlines.InsertBefore(paragraph.Inlines.FirstInline, new Run(marker) { FontSize = 1, Foreground = Brushes.Transparent });
-        var width = Math.Clamp(textBounds.Width + originalMargin.Left + originalMargin.Right, 24, Math.Max(24, editor.ActualWidth));
-        var figure = new Figure(paragraph)
-        {
-            HorizontalAnchor = FigureHorizontalAnchor.PageLeft,
-            VerticalAnchor = FigureVerticalAnchor.PageTop,
-            HorizontalOffset = Math.Max(0, textBounds.Left - originalMargin.Left),
-            VerticalOffset = Math.Max(0, textBounds.Top),
-            Width = new FigureLength(width),
-            WrapDirection = WrapDirection.None
-        };
-        var anchor = new Paragraph { FontSize = 1, LineHeight = 1, Margin = new Thickness(0) };
-        anchor.Inlines.Add(figure);
-        editor.Document.Blocks.Add(anchor);
-        _loading = wasLoading;
-        RefreshFloatingTextLayer(editor);
-        return figure;
-    }
-
-    private static BlockCollection? GetContainingBlocks(Paragraph paragraph) => paragraph.Parent switch
-    {
-        FlowDocument document => document.Blocks,
-        Section section => section.Blocks,
-        ListItem listItem => listItem.Blocks,
-        TableCell tableCell => tableCell.Blocks,
-        _ => null
-    };
-
-    private Figure? FindFloatingFigureAtPoint(RichTextBox editor, Point point)
-    {
-        if (!_floatingTextLayers.TryGetValue(editor, out var layer)) return null;
-        foreach (var visual in layer.Children.OfType<TextBlock>().Reverse())
-        {
-            var rect = new Rect(Canvas.GetLeft(visual), Canvas.GetTop(visual), visual.ActualWidth, visual.ActualHeight);
-            if (rect.Contains(point) && visual.Tag is Figure figure) return figure;
-        }
-        return null;
-    }
-
-    private Canvas CreateFloatingTextLayer(RichTextBox editor)
-    {
-        var layer = new Canvas { IsHitTestVisible = true, ClipToBounds = true };
-        foreach (var figure in DocumentFormatService.FindFloatingFigures(editor.Document))
-        {
-            var paragraph = figure.Blocks.OfType<Paragraph>().FirstOrDefault();
-            if (paragraph is null) continue;
-            var width = figure.Width.IsAuto ? Math.Max(24, editor.ActualWidth - figure.HorizontalOffset) : figure.Width.Value;
-            var visual = new TextBlock
-            {
-                Tag = figure,
-                Width = Math.Max(24, width),
-                TextWrapping = TextWrapping.Wrap,
-                FontFamily = paragraph.FontFamily,
-                FontSize = double.IsNaN(paragraph.FontSize) || paragraph.FontSize <= 1 ? editor.FontSize : paragraph.FontSize,
-                FontWeight = paragraph.FontWeight,
-                FontStyle = paragraph.FontStyle,
-                Foreground = editor.Foreground,
-                TextAlignment = paragraph.TextAlignment,
-                LineHeight = double.IsNaN(paragraph.LineHeight) ? double.NaN : paragraph.LineHeight,
-                Padding = new Thickness(0),
-                Margin = paragraph.Margin,
-                IsHitTestVisible = true
-            };
-            var marker = DocumentFormatService.FindFloatingMarker(figure);
-            foreach (var inline in paragraph.Inlines)
-            {
-                if (inline is Run run)
-                {
-                    if (string.Equals(run.Text, marker, StringComparison.Ordinal)) continue;
-                    var copy = new Run(run.Text);
-                    if (run.ReadLocalValue(TextElement.FontFamilyProperty) != DependencyProperty.UnsetValue) copy.FontFamily = run.FontFamily;
-                    if (run.ReadLocalValue(TextElement.FontSizeProperty) != DependencyProperty.UnsetValue && run.FontSize > 1) copy.FontSize = run.FontSize;
-                    if (run.ReadLocalValue(TextElement.FontWeightProperty) != DependencyProperty.UnsetValue) copy.FontWeight = run.FontWeight;
-                    if (run.ReadLocalValue(TextElement.FontStyleProperty) != DependencyProperty.UnsetValue) copy.FontStyle = run.FontStyle;
-                    if (run.ReadLocalValue(TextElement.ForegroundProperty) != DependencyProperty.UnsetValue) copy.Foreground = run.Foreground;
-                    if (run.ReadLocalValue(Inline.TextDecorationsProperty) != DependencyProperty.UnsetValue) copy.TextDecorations = run.TextDecorations;
-                    visual.Inlines.Add(copy);
-                }
-                else if (inline is LineBreak) visual.Inlines.Add(new LineBreak());
-            }
-            layer.Children.Add(visual);
-            visual.PreviewMouseLeftButtonDown += FloatingText_MouseDown;
-            Canvas.SetLeft(visual, figure.HorizontalOffset);
-            Canvas.SetTop(visual, figure.VerticalOffset);
-        }
-        return layer;
-    }
-
-    private void RefreshFloatingTextLayer(RichTextBox editor)
-    {
-        if (!_floatingTextLayers.TryGetValue(editor, out var current) || !DocumentFormatService.FindFloatingFigures(editor.Document).Any()) return;
-        var rebuilt = CreateFloatingTextLayer(editor);
-        current.Children.Clear();
-        foreach (var child in rebuilt.Children.Cast<UIElement>().ToArray())
-        {
-            rebuilt.Children.Remove(child);
-            current.Children.Add(child);
-        }
-    }
-
-    private void FloatingText_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (_moveTextMode || sender is not TextBlock visual || visual.Tag is not Figure figure) return;
-        var editor = _floatingTextLayers.FirstOrDefault(pair => ReferenceEquals(pair.Value, visual.Parent)).Key;
-        var paragraph = figure.Blocks.OfType<Paragraph>().FirstOrDefault();
-        if (editor is null || paragraph is null) return;
-        var marker = DocumentFormatService.FindFloatingMarker(figure);
-        var markerRun = paragraph.Inlines.OfType<Run>().FirstOrDefault(run => run.Text == marker);
-        var textStart = markerRun?.ElementEnd ?? paragraph.ContentStart;
-        var point = e.GetPosition(visual);
-        var visualPointer = visual.GetPositionFromPoint(point, snapToText: true);
-        var visibleOffset = visualPointer is null ? 0 : new TextRange(visual.ContentStart, visualPointer).Text.Length;
-        var caret = textStart.GetPositionAtOffset(Math.Clamp(visibleOffset, 0, Math.Max(0, textStart.GetOffsetToPosition(paragraph.ContentEnd))), LogicalDirection.Forward) ?? textStart;
-        editor.CaretPosition = caret;
-        editor.Focus();
-        _activePage = (int)editor.Tag;
-        e.Handled = true;
-    }
-
-    private static double GetParagraphFlowHeight(Paragraph paragraph)
-    {
-        var bounds = GetParagraphBounds(paragraph);
-        var lines = Math.Max(1, (int)Math.Round(bounds.Height / Math.Max(1, paragraph.FontSize * 1.2)));
-        var lineHeight = double.IsNaN(paragraph.LineHeight) ? Math.Max(1, paragraph.FontSize * 1.2) : Math.Max(1, paragraph.LineHeight);
-        return Math.Max(1, lines * lineHeight);
-    }
-
-    private static double GetFloatingFigureHeight(Figure figure)
-    {
-        var total = 0d;
-        foreach (var paragraph in figure.Blocks.OfType<Paragraph>())
-        {
-            var lines = Math.Max(1, (int)Math.Round(GetParagraphBounds(paragraph).Height / Math.Max(1, paragraph.FontSize * 1.2)));
-            var lineHeight = double.IsNaN(paragraph.LineHeight) ? Math.Max(1, paragraph.FontSize * 1.2) : Math.Max(1, paragraph.LineHeight);
-            total += lines * lineHeight + paragraph.Margin.Top + paragraph.Margin.Bottom;
-        }
-        return Math.Max(1, total);
-    }
-
-    private static Rect GetParagraphBounds(Paragraph paragraph)
-    {
-        var bounds = Rect.Empty;
-        var pointer = paragraph.ContentStart;
-        var steps = 0;
-        while (pointer is not null && pointer.CompareTo(paragraph.ContentEnd) < 0)
-        {
-            var rect = pointer.GetCharacterRect(LogicalDirection.Forward);
-            if (!rect.IsEmpty) bounds.Union(rect);
-            var next = pointer.GetNextInsertionPosition(LogicalDirection.Forward);
-            if (next is null || next.CompareTo(pointer) <= 0 || ++steps > 10000) break;
-            pointer = next;
-        }
-        if (bounds.IsEmpty)
-        {
-            var caret = paragraph.ContentStart.GetCharacterRect(LogicalDirection.Forward);
-            bounds = new Rect(caret.X, caret.Y, Math.Max(caret.Width, 1), Math.Max(caret.Height, 1));
-        }
-        return bounds;
     }
 
     private void Editor_PreviewKeyDown(object sender, KeyEventArgs e)

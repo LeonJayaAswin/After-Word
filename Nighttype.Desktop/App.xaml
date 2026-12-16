@@ -106,6 +106,7 @@
                                 </ToggleButton.Template>
                                 <Grid>
                                     <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                      x:Name="SelectionPresenter"
                                                       HorizontalAlignment="Left" VerticalAlignment="Center"
                                                       TextElement.Foreground="#D8DADD"
                                                       Content="{TemplateBinding SelectionBoxItem}"
@@ -115,6 +116,11 @@
                                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,2" />
                                 </Grid>
                             </ToggleButton>
+                            <TextBox x:Name="PART_EditableTextBox" Margin="0,0,26,0" Padding="8,0,2,0"
+                                     Background="Transparent" Foreground="{TemplateBinding Foreground}"
+                                     BorderThickness="0" CaretBrush="#F0F0F0" SelectionBrush="#505256"
+                                     VerticalContentAlignment="Center" Visibility="Collapsed"
+                                     IsReadOnly="{TemplateBinding IsReadOnly}" FocusVisualStyle="{x:Null}" />
                             <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
                                    AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
                                 <Border Background="#202123" BorderBrush="#414346" BorderThickness="1"
@@ -126,6 +132,10 @@
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsEditable" Value="True">
+                                <Setter TargetName="SelectionPresenter" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DropButton" Property="BorderBrush" Value="#56595D" /></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55" /></Trigger>
                         </ControlTemplate.Triggers>
