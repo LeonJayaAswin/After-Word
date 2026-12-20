@@ -4,7 +4,7 @@ AfterWord is a native Windows desktop writing application. It opens as a Windows
 
 ## Run it
 
-Open [`AfterWord/AfterWord.exe`](AfterWord/AfterWord.exe), or double-click the `AfterWord.lnk` shortcut in this folder. This build requires the **.NET 10 Windows Desktop Runtime**. To build from source with the .NET 10 SDK, open PowerShell in this folder and run `.\launch.ps1`.
+Open [`AfterWord-Updated/AfterWord.exe`](AfterWord-Updated/AfterWord.exe), or double-click the `AfterWord.lnk` shortcut in this folder. This build requires the **.NET 10 Windows Desktop Runtime**. To build from source with the .NET 10 SDK, open PowerShell in this folder and run `.\launch.ps1`.
 
 ## Features
 
@@ -18,6 +18,7 @@ Open [`AfterWord/AfterWord.exe`](AfterWord/AfterWord.exe), or double-click the `
 - Autosaved local recovery copy, named `.afterword` manuscripts, and version snapshots
 - Editing tools including undo/redo, find, replace, spelling support, and clipboard editing
 - Novel, short story, and screenplay modes, with screenplay formatting shortcuts
+- Screenplay starter template with Courier 12 screenplay pages, scene/action/dialogue/character/transition formatting, contextual INT./EXT. and transition suggestions, and reusable character cues
 - Story notes, writing timer, daily word goal, and focus mode
 - PDF and DOCX export, plus TXT, HTML, and AfterWord JSON backup
 - Printing through the Windows print dialog
