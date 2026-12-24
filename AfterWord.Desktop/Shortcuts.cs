@@ -30,6 +30,7 @@ public partial class MainWindow
 
         Bind(NewAction, "New manuscript", Key.N);
         Bind(OpenAction, "Open manuscript", Key.O);
+        Bind(ImportPdfAction, "Import PDF", Key.I, shift);
         Bind(SaveAction, "Save manuscript", Key.S);
         Bind(ExportAction, "Export", Key.E, shift);
         Bind(PrintAction, "Print", Key.P);

@@ -846,12 +846,25 @@ public partial class MainWindow : Window
 
     private void Open_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "AfterWord manuscript (*.afterword;*.nighttype;*.json)|*.afterword;*.nighttype;*.json|All files (*.*)|*.*", Title = "Open an AfterWord manuscript" };
+        var dialog = new OpenFileDialog { Filter = "AfterWord manuscript (*.afterword;*.nighttype;*.json)|*.afterword;*.nighttype;*.json|PDF document (*.pdf)|*.pdf|All files (*.*)|*.*", Title = "Open an AfterWord manuscript" };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
+            if (Path.GetExtension(dialog.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowPdf(PdfProject.Import(dialog.FileName), null);
+                return;
+            }
+            var json = File.ReadAllText(dialog.FileName);
+            using var parsed = JsonDocument.Parse(json);
+            if (parsed.RootElement.TryGetProperty(nameof(PdfProject.OriginalPdf), out _))
+            {
+                ShowPdf(PdfProject.Read(json), dialog.FileName);
+                return;
+            }
+            var opened = JsonSerializer.Deserialize<Manuscript>(json) ?? new Manuscript();
             SaveWorkspace(true);
-            _book = JsonSerializer.Deserialize<Manuscript>(File.ReadAllText(dialog.FileName)) ?? new Manuscript();
+            _book = opened;
             _filePath = dialog.FileName; _book.SourceFilePath = _filePath; NormalizeBook(); RenderBook();
         }
         catch (Exception ex) { MessageBox.Show(this, $"This file could not be opened.\n\n{ex.Message}", "Open error", MessageBoxButton.OK, MessageBoxImage.Error); }

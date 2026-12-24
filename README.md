@@ -6,6 +6,12 @@ AfterWord is a native Windows desktop writing application. It opens as a Windows
 
 Open [`AfterWord-Updated/AfterWord.exe`](AfterWord-Updated/AfterWord.exe), or double-click the `AfterWord.lnk` shortcut in this folder. This build requires the **.NET 10 Windows Desktop Runtime**. To build from source with the .NET 10 SDK, open PowerShell in this folder and run `.\launch.ps1`.
 
+## Import a PDF
+
+Choose **Import PDF** (Ctrl+Shift+I) or select a PDF in **Open**. AfterWord displays the original pages in a separate local window using the Microsoft Edge WebView2 Runtime. You can search, zoom, print, and write document notes without changing the page layout or replacing the current manuscript. The original pages are read-only.
+
+**Save AfterWord** stores the PDF and notes together in a portable .afterword file. Reopen it with **Open** in this version of AfterWord. **Export PDF** writes the original PDF bytes without notes, added headers, or page numbers.
+
 ## Features
 
 - Black and charcoal desktop interface with a centered writing page

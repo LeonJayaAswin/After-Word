@@ -32,9 +32,10 @@
                     </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="NavigatorAction" Content="Navigator   Ctrl+G" Click="Navigator_Click" Style="{StaticResource OutlineButton}" ToolTip="Search pages, scenes and revision flags across the manuscript"/>
+                    <Button x:Name="NavigatorAction" Content="Navigator" Click="Navigator_Click" Style="{StaticResource OutlineButton}" ToolTip="Search pages, scenes and revision flags across the manuscript"/>
                     <Button x:Name="NewAction" Content="New" Click="New_Click" Style="{StaticResource QuietButton}" ToolTip="New manuscript (Ctrl+N)"/>
                     <Button x:Name="OpenAction" Content="Open" Click="Open_Click" Style="{StaticResource QuietButton}" ToolTip="Open manuscript (Ctrl+O)"/>
+                    <Button x:Name="ImportPdfAction" Content="Import PDF" Click="ImportPdf_Click" Style="{StaticResource OutlineButton}" ToolTip="Import PDF with original page layout"/>
                     <Button x:Name="SaveAction" Content="Save" Click="Save_Click" Style="{StaticResource OutlineButton}" ToolTip="Save manuscript (Ctrl+S)"/>
                     <Border Width="1" Height="22" Background="#343638" Margin="9,0"/>
                     <Button x:Name="ExportAction" Content="Export" Click="Export_Click" Style="{StaticResource QuietButton}"/>
