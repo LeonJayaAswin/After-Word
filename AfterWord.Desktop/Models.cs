@@ -25,6 +25,8 @@ public sealed class Manuscript
 
 public sealed class Chapter
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int DisplayNumber { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "Untitled Chapter";
     public string Text { get; set; } = "";

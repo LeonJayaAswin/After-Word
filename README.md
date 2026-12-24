@@ -17,7 +17,12 @@ Open [`AfterWord-Updated/AfterWord.exe`](AfterWord-Updated/AfterWord.exe), or do
 - A4 and Letter page sizes, selection based font and size controls, including Courier New, Times New Roman, bundled Special Elite (free vintage typewriter style), and Secret Service Typewriter (requires an installed licensed font), paragraph alignment, line spacing, text color, and paper themes
 - Autosaved local recovery copy, named `.afterword` manuscripts, and version snapshots
 - Editing tools including undo/redo, find, replace, spelling support, and clipboard editing
-- Novel, short story, and screenplay modes, with screenplay formatting shortcuts
+- Novel and Screenplay modes. Older Short story drafts open in Novel mode.
+- Ctrl+G opens the manuscript navigator. Search across chapters or filter for scene headings, draft flags and repeated words. Double-click a result to jump to it.
+- Right-click a chapter to move it up or down. Use the bottom zoom controls for 50–200% magnification. Click the percentage to reset.
+- Screenplay suggestions appear as faint text at the cursor. Tab accepts, Ctrl+Space cycles through suggestions, and Esc dismisses the preview. Only accepted text is saved or exported.
+- Text color and Page color share the formatting toolbar. Page setup controls paper size, headers, footers and numbering.
+- The screenplay template replaces the current chapter after confirmation and selects [LOCATION] in the first scene.
 - Screenplay starter template with Courier 12 screenplay pages, scene/action/dialogue/character/transition formatting, contextual INT./EXT. and transition suggestions, and reusable character cues
 - Story notes, writing timer, daily word goal, and focus mode
 - PDF and DOCX export, plus TXT, HTML, and AfterWord JSON backup

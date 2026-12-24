@@ -60,8 +60,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ModeBox.ItemsSource = new[] { "Novel", "Short story", "Screenplay" };
-        ScreenplaySuggestionBox.ItemsSource = Array.Empty<string>();
+        ModeBox.ItemsSource = new[] { "Novel", "Screenplay" };
+        PageColorBox.ItemsSource = new[] { "Dark", "White", "Aged paper" };
         FontFamilyBox.ItemsSource = FontFamilies;
         FontSizeBox.ItemsSource = new[] { "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "32", "36", "48" };
         LineSpacingBox.ItemsSource = new[] { "1.0", "1.15", "1.5", "2.0" };
@@ -207,10 +207,11 @@ public partial class MainWindow : Window
         _loading = true;
         NormalizeBook();
         BookTitle.Text = _book.Title;
-        ModeBox.SelectedIndex = _book.Mode switch { "Short story" => 1, "Screenplay" => 2, _ => 0 };
+        if (_book.Mode != "Screenplay") _book.Mode = "Novel";
+        ModeBox.SelectedIndex = _book.Mode == "Screenplay" ? 1 : 0;
         ScreenplayTools.Visibility = _book.Mode == "Screenplay" ? Visibility.Visible : Visibility.Collapsed;
         _chapterItems.Clear();
-        foreach (var chapter in _book.Chapters) _chapterItems.Add(chapter);
+        foreach (var chapter in _book.Chapters) { chapter.DisplayNumber = _chapterItems.Count + 1; _chapterItems.Add(chapter); }
         ChapterList.SelectedIndex = _book.ActiveChapter;
         ChapterTitle.Text = CurrentChapter.Title;
         ChapterEyebrow.Text = $"CHAPTER {(_book.ActiveChapter + 1):00}";
@@ -219,6 +220,7 @@ public partial class MainWindow : Window
         FontSizeBox.Text = Math.Round(_book.EditorFontSize).ToString();
         LineSpacingBox.SelectedIndex = _book.LineSpacing switch { 0 => 2, 1 => 1, 2 => 0, 3 => 3, _ => 1 };
         FontColorBox.SelectedIndex = 0;
+        PageColorBox.SelectedItem = _book.PageTheme;
         BuildPageSheets();
         BookSummary.Text = $"{_book.Chapters.Sum(c => CountWords(c.Text)):N0} words · {_book.Chapters.Count} chapter{(_book.Chapters.Count == 1 ? "" : "s")}";
         UpdateStats();
@@ -229,6 +231,7 @@ public partial class MainWindow : Window
 
     private void BuildPageSheets(int focusOffset = -1)
     {
+        HideCompletion();
         PageStack.Children.Clear(); _pageEditors.Clear(); _activePage = 0;
         var pages = CurrentChapter.Pages;
         var (pageWidth, pageHeight) = PageDimensions;
@@ -268,7 +271,13 @@ public partial class MainWindow : Window
             SpellCheck.SetIsEnabled(editor, true);
             var paragraph = new Paragraph(new Run(pages[i])) { Margin = new Thickness(0) };
             paragraph.LineHeight = _book.LineSpacing switch { 0 => Math.Max(30, _book.EditorFontSize * 1.8), 1 => Math.Max(27, _book.EditorFontSize * 1.6), 2 => Math.Max(23, _book.EditorFontSize * 1.35), 3 => Math.Max(22, _book.EditorFontSize * 1.15), _ => double.NaN };
-            editor.Document.Blocks.Add(paragraph);
+            editor.Document.Blocks.Clear();
+            if (_book.Mode == "Screenplay")
+            {
+                foreach (var line in Regex.Split(pages[i], @"\r\n|\r|\n"))
+                    editor.Document.Blocks.Add(new Paragraph(new Run(line)));
+            }
+            else editor.Document.Blocks.Add(paragraph);
             if (i < CurrentChapter.PageMarkup.Count && !string.IsNullOrWhiteSpace(CurrentChapter.PageMarkup[i]))
                 RestorePageMarkup(editor, CurrentChapter.PageMarkup[i], pages[i]);
             if (_book.Mode == "Screenplay") FormatScreenplayPage(editor);
@@ -281,8 +290,9 @@ public partial class MainWindow : Window
             }
             editor.TextChanged += Editor_TextChanged;
             editor.PreviewKeyDown += Editor_PreviewKeyDown;
-            editor.PreviewKeyUp += (_, _) => UpdateScreenplaySuggestions(editor);
-            editor.GotKeyboardFocus += (_, _) => { _activePage = (int)editor.Tag; };
+            editor.SelectionChanged += (_, _) => UpdateScreenplaySuggestions(editor);
+            editor.LostKeyboardFocus += (_, _) => HideCompletion(editor);
+            editor.GotKeyboardFocus += (_, _) => { _activePage = (int)editor.Tag; UpdateScreenplaySuggestions(editor); };
             Grid.SetRow(editor, 1); layout.Children.Add(editor);
             _pageEditors.Add(editor);
             page.Child = layout; PageStack.Children.Add(page);
@@ -621,7 +631,7 @@ public partial class MainWindow : Window
     {
         CaptureEditor();
         var current = CurrentChapter;
-        _book.Chapters.Insert(_book.ActiveChapter + 1, new Chapter { Title = current.Title + " copy", Text = current.Text, Pages = current.Pages.ToList(), PageBreakOffsets = current.PageBreakOffsets.ToList() });
+        _book.Chapters.Insert(_book.ActiveChapter + 1, new Chapter { Title = current.Title + " copy", Text = current.Text, Pages = current.Pages.ToList(), PageMarkup = current.PageMarkup.ToList(), PageBreakOffsets = current.PageBreakOffsets.ToList() });
         _book.ActiveChapter++;
         RenderBook(); QueueSave();
     }
@@ -681,6 +691,7 @@ public partial class MainWindow : Window
     private void Mode_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || ModeBox.SelectedItem is not string mode) return;
+        HideCompletion();
         _book.Mode = mode;
         ScreenplayTools.Visibility = mode == "Screenplay" ? Visibility.Visible : Visibility.Collapsed;
         if (mode == "Screenplay")
@@ -704,12 +715,31 @@ public partial class MainWindow : Window
     private static string ParagraphText(Paragraph paragraph) =>
         new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text.TrimEnd('\r', '\n');
 
-    private static void FormatScreenplayPage(RichTextBox editor)
+    internal static FlowDocument ExportFlow(Manuscript book, string markup, string text, int pageIndex)
+    {
+        if (book.Mode != "Screenplay" || !string.IsNullOrWhiteSpace(markup))
+            return DocumentFormatService.RestoreDocument(markup, text);
+
+        var editor = new RichTextBox { Tag = pageIndex };
+        var document = editor.Document;
+        document.Blocks.Clear();
+        foreach (var line in Regex.Split(text, @"\r\n|\r|\n"))
+            document.Blocks.Add(new Paragraph(new Run(line)));
+        FormatScreenplayPage(editor);
+        editor.Document = new FlowDocument();
+        return document;
+    }
+
+    private static void FormatScreenplayPage(RichTextBox editor, Paragraph? target = null)
     {
         var previousWasCharacter = false;
-        var hasSeenContent = false;
-        foreach (var paragraph in EnumerateParagraphs(editor.Document.Blocks))
+        var paragraphs = EnumerateParagraphs(editor.Document.Blocks).ToArray();
+        var credits = paragraphs.Where(p => !string.IsNullOrWhiteSpace(ParagraphText(p))).Take(3).ToArray();
+        var titleBlock = editor.Tag is 0 && credits.Length == 3 &&
+            ParagraphText(credits[1]).Trim().Equals("Written by", StringComparison.OrdinalIgnoreCase);
+        foreach (var paragraph in paragraphs)
         {
+            if (target != null && paragraph != target) continue;
             var line = ParagraphText(paragraph).Trim();
             paragraph.FontFamily = new FontFamily("Courier New");
             paragraph.FontSize = 12;
@@ -718,19 +748,17 @@ public partial class MainWindow : Window
             paragraph.Margin = new Thickness(0, 0, 0, 8);
             paragraph.LineHeight = 18;
             if (line.Length == 0) { previousWasCharacter = false; continue; }
-            if (!hasSeenContent || line.Equals("Written by", StringComparison.OrdinalIgnoreCase) || line.StartsWith("[Your Name]", StringComparison.OrdinalIgnoreCase))
+            if (titleBlock && credits.Contains(paragraph))
             {
                 paragraph.TextAlignment = TextAlignment.Center;
-                paragraph.Margin = new Thickness(0, !hasSeenContent ? 170 : 0, 0, line.StartsWith("[Your Name]", StringComparison.OrdinalIgnoreCase) ? 110 : 10);
-                if (!hasSeenContent) paragraph.FontWeight = FontWeights.Bold;
-                hasSeenContent = true;
+                paragraph.Margin = new Thickness(0, paragraph == credits[0] ? 70 : 0, 0, paragraph == credits[2] ? 42 : 6);
+                if (paragraph == credits[0]) paragraph.FontWeight = FontWeights.Bold;
                 previousWasCharacter = false;
             }
-            else if (line.StartsWith("INT.", StringComparison.OrdinalIgnoreCase) || line.StartsWith("EXT.", StringComparison.OrdinalIgnoreCase) || line.StartsWith("INT./EXT.", StringComparison.OrdinalIgnoreCase))
+            else if (line.StartsWith("INT.", StringComparison.OrdinalIgnoreCase) || line.StartsWith("EXT.", StringComparison.OrdinalIgnoreCase) || line.StartsWith("EST.", StringComparison.OrdinalIgnoreCase) || line.StartsWith("I/E.", StringComparison.OrdinalIgnoreCase))
             {
                 paragraph.FontWeight = FontWeights.Bold;
                 paragraph.Margin = new Thickness(0, 14, 0, 8);
-                hasSeenContent = true;
                 previousWasCharacter = false;
             }
             else if (line.StartsWith("FADE ", StringComparison.OrdinalIgnoreCase) || line.StartsWith("CUT TO:", StringComparison.OrdinalIgnoreCase) || line.EndsWith(" TO:", StringComparison.OrdinalIgnoreCase))
@@ -753,57 +781,24 @@ public partial class MainWindow : Window
                 paragraph.Margin = new Thickness(105, 0, 145, 8);
                 previousWasCharacter = false;
             }
-            hasSeenContent = true;
         }
     }
-
-    private void UpdateScreenplaySuggestions(RichTextBox editor)
-    {
-        if (_book.Mode != "Screenplay" || !ReferenceEquals(editor, Editor) || editor.CaretPosition.Paragraph is not { } paragraph) return;
-        var line = ParagraphText(paragraph).Trim();
-        var suggestions = new List<string>();
-        if (Regex.IsMatch(line, @"^(INT|EXT|EST|I/E)(\.|/|\s|$)", RegexOptions.IgnoreCase))
-        {
-            var prefix = line.StartsWith("EXT", StringComparison.OrdinalIgnoreCase) ? "EXT." : line.StartsWith("EST", StringComparison.OrdinalIgnoreCase) ? "EST." : line.StartsWith("I/E", StringComparison.OrdinalIgnoreCase) ? "INT./EXT." : "INT.";
-            var rest = Regex.Replace(line, @"^(INT\.?|EXT\.?|EST\.?|I/E\.?)\s*", "", RegexOptions.IgnoreCase).Trim();
-            var timeMatch = Regex.Match(rest, @"\s+-\s+(DAY|NIGHT|MORNING|EVENING|CONTINUOUS)$", RegexOptions.IgnoreCase);
-            var location = (timeMatch.Success ? rest[..timeMatch.Index] : rest).Trim();
-            var time = timeMatch.Success ? timeMatch.Groups[1].Value.ToUpperInvariant() : "";
-            if (location.Length == 0) location = "[LOCATION]";
-            suggestions.AddRange((time.Length > 0 ? new[] { time } : new[] { "DAY", "NIGHT", "CONTINUOUS" }).Select(t => $"{prefix} {location} - {t}"));
-        }
-        else if (line.StartsWith("CUT", StringComparison.OrdinalIgnoreCase) || line.StartsWith("FADE", StringComparison.OrdinalIgnoreCase) || line.StartsWith("DISSOLVE", StringComparison.OrdinalIgnoreCase))
-        {
-            suggestions.AddRange(new[] { "CUT TO:", "FADE IN:", "FADE OUT.", "DISSOLVE TO:" }.Where(s => s.StartsWith(line, StringComparison.OrdinalIgnoreCase)));
-        }
-        else if (line.Length == 0)
-        {
-            var names = Regex.Matches(CurrentChapter.Text, @"(?m)^([A-Z][A-Z0-9 .()'’\-]{0,34})\s*$").Select(m => m.Groups[1].Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (names.Count == 0) names.AddRange(["CHARACTER", "VOICE OVER", "OFFSCREEN"]);
-            suggestions.AddRange(names.Select(name => name.ToUpperInvariant()));
-        }
-        var selected = ScreenplaySuggestionBox.SelectedItem as string;
-        ScreenplaySuggestionBox.ItemsSource = suggestions;
-        ScreenplaySuggestionBox.SelectedItem = selected is not null && suggestions.Contains(selected) ? selected : suggestions.FirstOrDefault();
-        ScreenplaySuggestionBox.IsEnabled = suggestions.Count > 0;
-    }
-
-    private void InsertScreenplaySuggestion_Click(object sender, RoutedEventArgs e)
-    {
-        if (ScreenplaySuggestionBox.SelectedItem is not string suggestion || Editor.CaretPosition.Paragraph is not { } paragraph) return;
-        paragraph.Inlines.Clear();
-        paragraph.Inlines.Add(new Run(suggestion));
-        Editor.CaretPosition = paragraph.ContentEnd;
-        Editor.Focus();
-        FormatScreenplayPage(Editor);
-        CaptureEditor(); QueueSave(); UpdateScreenplaySuggestions(Editor);
-    }
-
-    private void ScreenplaySuggestion_Changed(object sender, SelectionChangedEventArgs e) { }
 
     private void ScreenplayTemplate_Click(object sender, RoutedEventArgs e)
     {
         if (MessageBox.Show(this, "Replace the current chapter with a screenplay starter template?", "Use screenplay template", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        CaptureEditor();
+        try { SaveRevision(); }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, $"Could not save a version before replacing this chapter. Your text is unchanged.\n\n{error.Message}", "Template cancelled", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        ApplyScreenplayTemplate();
+    }
+
+    private void ApplyScreenplayTemplate()
+    {
         var title = string.IsNullOrWhiteSpace(CurrentChapter.Title) ? "Untitled" : CurrentChapter.Title.Trim().ToUpperInvariant();
         var lines = new[] { title, "", "Written by", "", "[Your Name]", "", "", "FADE IN:", "", "INT. [LOCATION] - DAY", "", "Describe the action in present tense.", "", "CHARACTER", "(beat)", "Write dialogue here.", "", "CUT TO:" };
         CurrentChapter.Text = string.Join("\r\n", lines);
@@ -811,24 +806,27 @@ public partial class MainWindow : Window
         CurrentChapter.Pages = PaginateText(CurrentChapter.Text, PageCharacterCapacity(), []);
         CurrentChapter.PageMarkup.Clear();
         _book.EditorFontFamily = "Courier New"; _book.EditorFontSize = 12;
-        FontFamilyBox.SelectedItem = "Courier New"; FontSizeBox.Text = "12";
-        BuildPageSheets();
-        foreach (var pageEditor in _pageEditors)
+        _loading = true;
+        try
         {
-            pageEditor.Document.Blocks.Clear();
-            var pageLines = Regex.Split(ReadEditorText(pageEditor), @"\r\n|\r|\n");
-            foreach (var line in pageLines) pageEditor.Document.Blocks.Add(new Paragraph(new Run(line)) { Margin = new Thickness(0) });
-            FormatScreenplayPage(pageEditor);
+            FontFamilyBox.SelectedItem = "Courier New";
+            FontSizeBox.Text = "12";
+            BuildPageSheets();
         }
+        finally { _loading = false; }
         CaptureEditor(); UpdateStats(); QueueSave();
-        Editor.Focus();
-    }
-
-    private void InsertScreenplaySuggestionFromKeyboard(RichTextBox editor)
-    {
-        if (ScreenplaySuggestionBox.SelectedItem is not string suggestion || editor.CaretPosition.Paragraph is not { } paragraph) return;
-        paragraph.Inlines.Clear(); paragraph.Inlines.Add(new Run(suggestion)); editor.CaretPosition = paragraph.ContentEnd;
-        FormatScreenplayPage(editor); CaptureEditor(); QueueSave(); UpdateScreenplaySuggestions(editor);
+        var editor = Editor;
+        var scene = editor.Document.Blocks.OfType<Paragraph>().First(p => ParagraphText(p) == lines[9]);
+        var run = (Run)scene.Inlines.FirstInline!;
+        editor.Focus();
+        editor.Selection.Select(run.ContentStart.GetPositionAtOffset(5), run.ContentStart.GetPositionAtOffset(15));
+        UpdateScreenplaySuggestions(editor);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!_pageEditors.Contains(editor)) return;
+            PageScroll.ScrollToVerticalOffset(Math.Max(0, (scene.ContentStart.GetCharacterRect(LogicalDirection.Forward).Top
+                + editor.TranslatePoint(new Point(), PageStack).Y) * PageZoom.ScaleY - PageScroll.ViewportHeight * .4));
+        }));
     }
 
     private void AddChapter_Click(object sender, RoutedEventArgs e)
@@ -923,8 +921,8 @@ public partial class MainWindow : Window
     private (bool KeepAppearance, bool FixedDocxLayout)? ChooseExportAppearance(bool isDocx)
     {
         var optionForeground = (Brush)FindResource("TextBrush");
-        var keep = new RadioButton { Content = "Keep AfterWord page color, headers, and text styling", Foreground = optionForeground, IsChecked = true, Margin = new Thickness(0, 5, 0, 8) };
-        var white = new RadioButton { Content = "Clean white pages with dark text", Foreground = optionForeground, Margin = new Thickness(0, 0, 0, 8) };
+        var keep = new RadioButton { GroupName = "Appearance", Content = "Keep AfterWord page color, headers, and text styling", Foreground = optionForeground, IsChecked = true, Margin = new Thickness(0, 5, 0, 8) };
+        var white = new RadioButton { GroupName = "Appearance", Content = "Clean white pages with dark text", Foreground = optionForeground, Margin = new Thickness(0, 0, 0, 8) };
         var panel = new StackPanel { Margin = new Thickness(15) };
         panel.Children.Add(new TextBlock { Text = $"Choose how your {(isDocx ? "Word document" : "PDF")} should look." });
         panel.Children.Add(keep); panel.Children.Add(white);
@@ -933,8 +931,8 @@ public partial class MainWindow : Window
         if (isDocx)
         {
             panel.Children.Add(new TextBlock { Text = "Word layout", Margin = new Thickness(0, 8, 0, 3) });
-            fixedLayout = new RadioButton { Content = "Match AfterWord exactly (fixed page images)", IsChecked = true, Margin = new Thickness(0, 3, 0, 5) };
-            editableText = new RadioButton { Content = "Editable Word text (Word may reflow pages)", Margin = new Thickness(0, 0, 0, 5) };
+            fixedLayout = new RadioButton { GroupName = "Layout", Foreground = optionForeground, Content = "Match AfterWord exactly (fixed page images)", IsChecked = true, Margin = new Thickness(0, 3, 0, 5) };
+            editableText = new RadioButton { GroupName = "Layout", Foreground = optionForeground, Content = "Editable Word text (Word may reflow pages)", Margin = new Thickness(0, 0, 0, 5) };
             panel.Children.Add(fixedLayout);
             panel.Children.Add(editableText);
             panel.Children.Add(new TextBlock { Text = "Fixed pages preserve the page colors, headers, footers, and text positions. Choose editable text to revise the words in Word.", TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 2, 0, 2) });
@@ -992,7 +990,7 @@ public partial class MainWindow : Window
             BorderThickness = new Thickness(0), Padding = new Thickness(0), FontSize = Math.Clamp(_book.EditorFontSize, 12, 28),
             FontFamily = ResolveFontFamily(_book.EditorFontFamily)
         };
-        richBox.Document = DocumentFormatService.RestoreDocument(markup, pages[pageIndex]);
+        richBox.Document = ExportFlow(_book, markup, pages[pageIndex], pageIndex);
         foreach (var paragraph in richBox.Document.Blocks.OfType<Paragraph>())
             if (double.IsNaN(paragraph.LineHeight)) paragraph.LineHeight = _book.LineSpacing switch { 0 => Math.Max(30, _book.EditorFontSize * 1.8), 1 => Math.Max(27, _book.EditorFontSize * 1.6), 2 => Math.Max(23, _book.EditorFontSize * 1.35), 3 => Math.Max(22, _book.EditorFontSize * 1.15), _ => double.NaN };
         Grid.SetRow(richBox, 1); grid.Children.Add(richBox);
@@ -1143,9 +1141,9 @@ public partial class MainWindow : Window
         var panel = new StackPanel { Margin = new Thickness(15) };
         panel.Children.Add(new TextBlock { Text = "Typeface" }); panel.Children.Add(font);
         panel.Children.Add(new TextBlock { Text = "Type size (12–28)" }); panel.Children.Add(size);
-        panel.Children.Add(new TextBlock { Text = "Writing text color" }); panel.Children.Add(ink);
+        panel.Children.Add(new TextBlock { Text = "Default ink on dark pages" }); panel.Children.Add(ink);
         panel.Children.Add(new TextBlock { Text = "Line spacing" }); panel.Children.Add(space);
-        panel.Children.Add(new TextBlock { Text = "The writing surface and interface stay in black and grey." , Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 8, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = "Change text and page colors together in the formatting toolbar." , Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 8, 0, 0) });
         var dlg = SmallDialog("Writing settings", panel, "Apply");
         if (dlg.ShowDialog() == true)
         {
@@ -1167,10 +1165,6 @@ public partial class MainWindow : Window
         foreach (var option in new[] { "Header left", "Header center", "Header right", "Footer left", "Footer center", "Footer right" }) placement.Items.Add(option);
         placement.SelectedItem = _book.PageNumberPlacement;
         var size = new ComboBox { Width = 150, Margin = new Thickness(0, 4, 0, 10) }; size.Items.Add("A4"); size.Items.Add("Letter"); size.SelectedItem = _book.PaperSize;
-        var theme = new ComboBox { Width = 190, Margin = new Thickness(0, 4, 0, 10) };
-        foreach (var option in new[] { "Dark", "White", "Aged paper" }) theme.Items.Add(option);
-        theme.SelectedItem = _book.PageTheme;
-        if (theme.SelectedIndex < 0) theme.SelectedItem = "Dark";
         if (placement.SelectedIndex < 0) placement.SelectedItem = "Footer right";
         if (size.SelectedIndex < 0) size.SelectedItem = "A4";
         var panel = new StackPanel { Margin = new Thickness(15) };
@@ -1178,14 +1172,12 @@ public partial class MainWindow : Window
         panel.Children.Add(new TextBlock { Text = "Running footer" }); panel.Children.Add(footer);
         panel.Children.Add(new TextBlock { Text = "Page number position" }); panel.Children.Add(placement);
         panel.Children.Add(new TextBlock { Text = "Page size" }); panel.Children.Add(size);
-        panel.Children.Add(new TextBlock { Text = "Page color" }); panel.Children.Add(theme);
         panel.Children.Add(new TextBlock { Text = "Use {chapter}, {document}, or {page} in header and footer text.", Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) });
-        var dialog = SmallDialog("Page headers and footers", panel, "Apply");
+        var dialog = SmallDialog("Page setup", panel, "Apply");
         if (dialog.ShowDialog() != true) return;
         _book.HeaderText = header.Text; _book.FooterText = footer.Text;
         _book.PageNumberPlacement = placement.SelectedItem?.ToString() ?? "Footer right";
         _book.PaperSize = size.SelectedItem?.ToString() ?? "A4";
-        _book.PageTheme = theme.SelectedItem?.ToString() ?? "Dark";
         CurrentChapter.Pages = PaginateText(CurrentChapter.Text, PageCharacterCapacity(), CurrentChapter.PageBreakOffsets);
         BuildPageSheets(); UpdateStats(); QueueSave();
     }
@@ -1442,7 +1434,16 @@ public partial class MainWindow : Window
                 if (remaining <= run.Length) return pointer.GetPositionAtOffset(remaining, LogicalDirection.Forward) ?? pointer;
                 remaining -= run.Length; pointer = pointer.GetPositionAtOffset(run.Length, LogicalDirection.Forward);
             }
-            else pointer = pointer.GetNextContextPosition(LogicalDirection.Forward);
+            else
+            {
+                if (pointer.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.ElementEnd &&
+                    pointer.Parent is Paragraph or LineBreak)
+                {
+                    if (remaining == 0) return pointer;
+                    remaining = Math.Max(0, remaining - 2);
+                }
+                pointer = pointer.GetNextContextPosition(LogicalDirection.Forward);
+            }
             if (pointer is null) break;
         }
         return editor.Document.ContentEnd;
@@ -1488,6 +1489,7 @@ public partial class MainWindow : Window
     {
         if (sender is not RichTextBox pageEditor) return;
         _activePage = (int)pageEditor.Tag;
+        if (HandleCompletionKey(pageEditor, e)) { e.Handled = true; return; }
         if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && pageEditor.CaretPosition.Paragraph is { } currentParagraph && currentParagraph.TextAlignment == TextAlignment.Center && string.IsNullOrWhiteSpace(ParagraphText(currentParagraph)))
         {
             pageEditor.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
@@ -1499,10 +1501,6 @@ public partial class MainWindow : Window
                     CaptureEditor(); QueueSave();
                 }
             }));
-        }
-        if (_book.Mode == "Screenplay" && e.Key == Key.Tab && ScreenplaySuggestionBox.IsEnabled && pageEditor.CaretPosition.Paragraph is { } suggestedParagraph && !string.IsNullOrWhiteSpace(ParagraphText(suggestedParagraph)))
-        {
-            InsertScreenplaySuggestionFromKeyboard(pageEditor); e.Handled = true; return;
         }
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.S) { Save_Click(this, new RoutedEventArgs()); e.Handled = true; }
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.Z)
@@ -1542,6 +1540,7 @@ public partial class MainWindow : Window
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape && _focus) Focus_Click(this, new RoutedEventArgs());
+        if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control) { Navigator_Click(this, e); e.Handled = true; }
         if (e.Key == Key.F9) Focus_Click(this, new RoutedEventArgs());
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.S) { Save_Click(this, new RoutedEventArgs()); e.Handled = true; }
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.N) { New_Click(this, new RoutedEventArgs()); e.Handled = true; }

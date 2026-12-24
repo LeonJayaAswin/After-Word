@@ -90,19 +90,20 @@ internal static class DocumentFormatService
         document.Append(body);
         if (keepPageAppearance)
             document.PrependChild(new W.DocumentBackground { Color = ThemeColor(book.PageTheme) });
-        body.Append(new W.Paragraph(new W.ParagraphProperties(new W.SpacingBetweenLines { After = "480" }, new W.Justification { Val = W.JustificationValues.Center }),
+        if (book.Mode != "Screenplay")
+            body.Append(new W.Paragraph(new W.ParagraphProperties(new W.SpacingBetweenLines { After = "480" }, new W.Justification { Val = W.JustificationValues.Center }),
             new W.Run(new W.RunProperties(new W.Bold(), new W.FontSize { Val = "36" }), new W.Text(book.Title))));
 
         var chapterNumber = 0;
         foreach (var chapter in book.Chapters)
         {
-            if (chapterNumber > 0) body.Append(new W.Paragraph(new W.ParagraphProperties(new W.PageBreakBefore())));
-            body.Append(new W.Paragraph(new W.ParagraphProperties(new W.SpacingBetweenLines { After = "300" }, new W.Justification { Val = W.JustificationValues.Center }),
+            if (book.Mode != "Screenplay")
+                body.Append(new W.Paragraph(new W.ParagraphProperties(new W.SpacingBetweenLines { After = "300" }, new W.Justification { Val = W.JustificationValues.Center }),
                 new W.Run(new W.RunProperties(new W.Bold(), new W.FontSize { Val = "28" }), new W.Text(chapter.Title))));
             var pages = chapter.Pages is { Count: > 0 } ? chapter.Pages : [chapter.Text ?? ""];
             for (var pageIndex = 0; pageIndex < pages.Count; pageIndex++)
             {
-                var flow = pageIndex < chapter.PageMarkup.Count ? RestoreDocument(chapter.PageMarkup[pageIndex], pages[pageIndex]) : PlainDocument(pages[pageIndex]);
+                var flow = MainWindow.ExportFlow(book, chapter.PageMarkup.ElementAtOrDefault(pageIndex) ?? "", pages[pageIndex], pageIndex);
                 var paragraphs = flow.Blocks.OfType<Paragraph>().ToList();
                 if (paragraphs.Count == 0) paragraphs.Add(new Paragraph());
                 for (var p = 0; p < paragraphs.Count; p++)
@@ -113,8 +114,15 @@ internal static class DocumentFormatService
                     body.Append(output);
                 }
             }
-            body.Append(new W.Paragraph(new W.ParagraphProperties(ChapterSection(main, book, chapter.Title, keepPageAppearance))));
-            chapterNumber++;
+            var section = ChapterSection(main, book, chapter.Title, keepPageAppearance);
+            if (++chapterNumber == book.Chapters.Count)
+                body.Append(section);
+            else
+            {
+                var last = body.Elements<W.Paragraph>().Last();
+                last.ParagraphProperties ??= new W.ParagraphProperties();
+                last.ParagraphProperties.SectionProperties = section;
+            }
         }
         main.Document = document;
         main.Document.Save();

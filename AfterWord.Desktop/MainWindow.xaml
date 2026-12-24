@@ -19,7 +19,7 @@
                     </Border>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="AFTERWORD" FontSize="11" FontWeight="SemiBold" Foreground="#E8E9EA"/>
-                        <TextBlock Text="WRITING ROOM" FontSize="9" Foreground="#74787C" Margin="0,2,0,0"/>
+                        <TextBlock Text="WRITING ROOM" FontSize="9" Foreground="#94989C" Margin="0,2,0,0"/>
                     </StackPanel>
                     <Border Width="1" Height="26" Background="#343638" Margin="20,0"/>
                     <TextBlock Text="LOCAL WORKSPACE" FontSize="10" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
@@ -32,6 +32,7 @@
                     </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Navigator   Ctrl+G" Click="Navigator_Click" Style="{StaticResource OutlineButton}" ToolTip="Search pages, scenes and revision flags across the manuscript"/>
                     <Button Content="New" Click="New_Click" Style="{StaticResource QuietButton}" ToolTip="New manuscript (Ctrl+N)"/>
                     <Button Content="Open" Click="Open_Click" Style="{StaticResource QuietButton}" ToolTip="Open manuscript (Ctrl+O)"/>
                     <Button Content="Save" Click="Save_Click" Style="{StaticResource OutlineButton}" ToolTip="Save manuscript (Ctrl+S)"/>
@@ -70,8 +71,8 @@
                             <DataTemplate>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="31"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Foreground="#777B7F" FontFamily="Cascadia Mono" FontSize="10"
-                                               VerticalAlignment="Center" Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), StringFormat={}{0:00}}"/>
+                                    <TextBlock Grid.Column="0" Foreground="#92969A" FontFamily="Cascadia Mono" FontSize="10"
+                                               VerticalAlignment="Center" Text="{Binding DisplayNumber, StringFormat={}{0:00}}"/>
                                     <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                                                FontSize="11" VerticalAlignment="Center"/>
                                 </Grid>
@@ -80,6 +81,8 @@
                         <ListBox.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Rename chapter" Click="RenameChapter_Click"/>
+                                <MenuItem Header="Move up" Tag="-1" Click="MoveChapter_Click"/>
+                                <MenuItem Header="Move down" Tag="1" Click="MoveChapter_Click"/>
                                 <MenuItem Header="Duplicate chapter" Click="DuplicateChapter_Click"/>
                                 <Separator/>
                                 <MenuItem Header="Delete chapter" Click="DeleteChapter_Click"/>
@@ -118,7 +121,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="ChapterEyebrow" Text="CHAPTER 01" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ChapterEyebrow" Text="CHAPTER 01" Foreground="#A3A7AA" FontSize="10" FontWeight="SemiBold"/>
                         <TextBox x:Name="ChapterTitle" BorderThickness="0" Background="Transparent" FontFamily="Segoe UI Variable"
                                  FontSize="22" FontWeight="Normal" Padding="0" Margin="0,3,0,0" TextChanged="ChapterTitle_Changed"/>
                     </StackPanel>
@@ -129,41 +132,48 @@
                         <Border Width="1" Height="20" Background="#343638" Margin="5,0"/>
                         <Button Content="Find" Click="Find_Click" Style="{StaticResource QuietButton}" ToolTip="Find (Ctrl+F)"/>
                         <Button Content="Replace" Click="Replace_Click" Style="{StaticResource QuietButton}" ToolTip="Find and replace (Ctrl+H)"/>
-                        <Button Content="Header / footer" Click="HeaderFooter_Click" Style="{StaticResource QuietButton}" ToolTip="Set running header, footer and page number position"/>
+                        <Button Content="Page setup" Click="HeaderFooter_Click" Style="{StaticResource QuietButton}" ToolTip="Page size, headers, footers and numbering"/>
                         <Button Content="Focus" x:Name="FocusButton" Click="Focus_Click" Style="{StaticResource OutlineButton}" ToolTip="Focus mode (F9)"/>
                         <Button Content="Start timer" x:Name="TimerButton" Click="Timer_Click" Style="{StaticResource QuietButton}"/>
                     </StackPanel>
                     <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" Padding="6,4" CornerRadius="5" Background="#1A1B1D" BorderBrush="#303235" BorderThickness="1">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox x:Name="FontFamilyBox" Width="170" Height="30" Margin="2" SelectionChanged="FontFamilyBox_Changed" ToolTip="Font family for selected text"/>
-                            <ComboBox x:Name="FontSizeBox" Width="78" Height="30" Margin="2" IsEditable="True" DropDownOpened="FontSizeBox_Opened" DropDownClosed="FontSizeBox_Closed" PreviewKeyDown="FontSizeBox_KeyDown" LostKeyboardFocus="FontSizeBox_LostFocus" ToolTip="Font size in points"/>
-                            <Border Width="1" Height="20" Background="#343638" Margin="6,0"/>
-                            <Button Tag="Left" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="8,5" ToolTip="Align left" AutomationProperties.Name="Align left"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L10,5 M1,9 L14,9 M1,13 L8,13"/></Button>
-                            <Button Tag="Center" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="8,5" ToolTip="Center align" AutomationProperties.Name="Center align"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M2,1 L14,1 M4,5 L12,5 M2,9 L14,9 M5,13 L11,13"/></Button>
-                            <Button Tag="Right" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="8,5" ToolTip="Align right" AutomationProperties.Name="Align right"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M5,5 L14,5 M1,9 L14,9 M7,13 L14,13"/></Button>
-                            <Button Tag="Justify" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="8,5" ToolTip="Justify paragraph" AutomationProperties.Name="Justify paragraph"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L14,5 M1,9 L14,9 M1,13 L14,13"/></Button>
-                            <Border Width="1" Height="20" Background="#343638" Margin="6,0"/>
-                            <TextBlock Text="Line spacing" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="4,0"/>
-                            <ComboBox x:Name="LineSpacingBox" Width="86" Height="30" Margin="2" SelectionChanged="LineSpacingBox_Changed" ToolTip="Line spacing for selected paragraphs"/>
-                            <Border Width="1" Height="20" Background="#343638" Margin="6,0"/>
+                        <WrapPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="FontFamilyBox" AutomationProperties.Name="Font family" Width="146" Height="30" Margin="2" SelectionChanged="FontFamilyBox_Changed" ToolTip="Font family for selected text"/>
+                            <ComboBox x:Name="FontSizeBox" AutomationProperties.Name="Font size" Width="64" Height="30" Margin="2" IsEditable="True" DropDownOpened="FontSizeBox_Opened" DropDownClosed="FontSizeBox_Closed" PreviewKeyDown="FontSizeBox_KeyDown" LostKeyboardFocus="FontSizeBox_LostFocus" ToolTip="Font size in points"/>
+                            <Border Width="1" Height="20" Background="#343638" Margin="3,0"/>
+                            <Button Tag="Left" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Align left" AutomationProperties.Name="Align left"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L10,5 M1,9 L14,9 M1,13 L8,13"/></Button>
+                            <Button Tag="Center" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Center align" AutomationProperties.Name="Center align"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M2,1 L14,1 M4,5 L12,5 M2,9 L14,9 M5,13 L11,13"/></Button>
+                            <Button Tag="Right" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Align right" AutomationProperties.Name="Align right"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M5,5 L14,5 M1,9 L14,9 M7,13 L14,13"/></Button>
+                            <Button Tag="Justify" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Justify paragraph" AutomationProperties.Name="Justify paragraph"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L14,5 M1,9 L14,9 M1,13 L14,13"/></Button>
+                            <Border Width="1" Height="20" Background="#343638" Margin="3,0"/>
+                            <TextBlock Text="Spacing" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="4,0"/>
+                            <ComboBox x:Name="LineSpacingBox" AutomationProperties.Name="Line spacing" Width="72" Height="30" Margin="2" SelectionChanged="LineSpacingBox_Changed" ToolTip="Line spacing for selected paragraphs"/>
+                            <Border Width="1" Height="20" Background="#343638" Margin="3,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Text color" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="4,0"/>
-                            <ComboBox x:Name="FontColorBox" Width="126" Height="30" Margin="2" SelectionChanged="FontColorBox_Changed" ToolTip="Text color for selected text"/>
-                        </StackPanel>
+                            <ComboBox x:Name="FontColorBox" AutomationProperties.Name="Text color" Width="126" Height="30" Margin="2" SelectionChanged="FontColorBox_Changed" ToolTip="Text color for selected text"/>
+                            <TextBlock Text="Page color" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                            <ComboBox x:Name="PageColorBox" Width="114" Height="30" Margin="2" AutomationProperties.Name="Page color" SelectionChanged="PageColor_Changed" ToolTip="Page color for the entire manuscript"/>
+                            </StackPanel>
+                        </WrapPanel>
                     </Border>
                     <Border x:Name="ScreenplayTools" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,7,0,0" Padding="7,5" CornerRadius="5" Background="#1A1B1D" BorderBrush="#303235" BorderThickness="1" Visibility="Collapsed">
                         <DockPanel LastChildFill="True">
-                            <TextBlock Text="SCREENPLAY" FontSize="9" FontWeight="SemiBold" Foreground="#92969A" VerticalAlignment="Center" Margin="5,0,12,0" DockPanel.Dock="Left"/>
+                            <TextBlock Text="SCREENPLAY" FontSize="9" FontWeight="SemiBold" Foreground="#A3A7AA" VerticalAlignment="Center" Margin="5,0,12,0" DockPanel.Dock="Left"/>
                             <Button Content="Use screenplay template" Click="ScreenplayTemplate_Click" Style="{StaticResource OutlineButton}" Padding="9,5" Margin="0,0,12,0" ToolTip="Replace this chapter with a standard screenplay starter page" DockPanel.Dock="Left"/>
-                            <Button Content="Insert suggestion" Click="InsertScreenplaySuggestion_Click" Style="{StaticResource QuietButton}" Padding="9,5" Margin="6,0,0,0" DockPanel.Dock="Right"/>
-                            <ComboBox x:Name="ScreenplaySuggestionBox" MinWidth="320" Height="30" SelectionChanged="ScreenplaySuggestion_Changed" ToolTip="Context aware scene, character, dialogue and transition suggestions"/>
+                            <TextBlock Text="Inline suggestions     ·     Tab to accept     ·     Ctrl+Space to cycle     ·     Esc to dismiss" Foreground="#ABB0B5" VerticalAlignment="Center" FontSize="11"/>
                         </DockPanel>
                     </Border>
                 </Grid>
 
-                <ScrollViewer x:Name="PageScroll" Grid.Row="1" Background="#141516"
+                <ScrollViewer Background="#141516" x:Name="PageScroll" Grid.Row="1"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                               CanContentScroll="False" Padding="8,12">
-                    <StackPanel x:Name="PageStack" HorizontalAlignment="Center"/>
+                    <StackPanel x:Name="PageStack" HorizontalAlignment="Center">
+                        <StackPanel.LayoutTransform><ScaleTransform x:Name="PageZoom"/></StackPanel.LayoutTransform>
+                    </StackPanel>
                 </ScrollViewer>
 
                 <Grid Grid.Row="2" Margin="2,12,2,0">
@@ -178,8 +188,9 @@
                         <TextBlock x:Name="PageCountText" Text="1 page" Foreground="{StaticResource MutedBrush}" FontSize="10"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Ctrl+S" Foreground="#7B7F83" FontSize="10"/>
-                        <TextBlock Text="  to save" Foreground="#62666A" FontSize="10"/>
+                        <Button Content="−" Tag="-10" Click="Zoom_Click" Padding="8,2" ToolTip="Zoom out"/>
+                        <Button x:Name="ZoomLabel" Content="100%" Tag="0" Click="Zoom_Click" Padding="6,2" ToolTip="Reset zoom"/>
+                        <Button Content="+" Tag="10" Click="Zoom_Click" Padding="8,2" ToolTip="Zoom in"/>
                     </StackPanel>
                 </Grid>
             </Grid>
