@@ -20,7 +20,8 @@ Open [`AfterWord-Updated/AfterWord.exe`](AfterWord-Updated/AfterWord.exe), or do
 - Novel and Screenplay modes. Older Short story drafts open in Novel mode.
 - Ctrl+G opens the manuscript navigator. Search across chapters or filter for scene headings, draft flags and repeated words. Double-click a result to jump to it.
 - Right-click a chapter to move it up or down. Use the bottom zoom controls for 50–200% magnification. Click the percentage to reset.
-- Screenplay suggestions appear as faint text at the cursor. Tab accepts, Ctrl+Space cycles through suggestions, and Esc dismisses the preview. Only accepted text is saved or exported.
+- Press F1 or click Shortcuts below the editor for the keyboard guide. Hover over a toolbar control to see its shortcut. Ctrl+L, Ctrl+E, Ctrl+R and Ctrl+J align paragraphs. Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes.
+- Blank screenplay lines stay clear until you type. Screenplay suggestions appear as faint text at the cursor. Tab accepts, Ctrl+Space cycles through suggestions, and Esc dismisses the preview. Only accepted text is saved or exported.
 - Text color and Page color share the formatting toolbar. Page setup controls paper size, headers, footers and numbering.
 - The screenplay template replaces the current chapter after confirmation and selects [LOCATION] in the first scene.
 - Screenplay starter template with Courier 12 screenplay pages, scene/action/dialogue/character/transition formatting, contextual INT./EXT. and transition suggestions, and reusable character cues

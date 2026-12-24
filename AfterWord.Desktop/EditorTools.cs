@@ -34,7 +34,7 @@ public partial class MainWindow
 
     private static string[] CompletionSuffixes(string line, string chapter)
     {
-        if (line.Length > 160 || line.Contains('\n')) return [];
+        if (string.IsNullOrWhiteSpace(line) || line.Length > 160 || line.Contains('\n')) return [];
         var choices = new List<string>();
         var scene = Regex.Match(line, @"^(INT\./EXT|INT|EXT|EST|I/E)\.?(?:\s+(.*))?$", RegexOptions.IgnoreCase);
         if (scene.Success)
@@ -50,13 +50,12 @@ public partial class MainWindow
         }
         else
         {
-            if (line.Length > 0)
-                choices.AddRange(["INT. [LOCATION] - DAY", "EXT. [LOCATION] - DAY", "CUT TO:", "FADE IN:", "FADE OUT.", "DISSOLVE TO:"]);
+            choices.AddRange(["INT. [LOCATION] - DAY", "EXT. [LOCATION] - DAY", "CUT TO:", "FADE IN:", "FADE OUT.", "DISSOLVE TO:"]);
             if (line.Length <= 35 && line == line.ToUpperInvariant())
             {
                 foreach (Match cue in Regex.Matches(chapter, @"(?m)^[A-Z][A-Z0-9 '’\-]{0,34}(?=\r?\n[^\r\n])"))
                     choices.Add(cue.Value);
-                choices.AddRange(["CHARACTER", "VOICE OVER", "OFFSCREEN"]);
+                choices.AddRange(["VOICE OVER", "OFFSCREEN"]);
             }
         }
         return choices.Where(s => s.Length > line.Length && s.StartsWith(line, StringComparison.OrdinalIgnoreCase))

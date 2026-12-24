@@ -5,7 +5,7 @@
         Background="{StaticResource WindowBg}" Foreground="{StaticResource TextBrush}" Icon="{StaticResource AfterWordIcon}"
         FontFamily="Segoe UI Variable" FontSize="12" WindowStartupLocation="CenterScreen"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
-        KeyDown="Window_KeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown" KeyDown="Window_KeyDown">
     <DockPanel LastChildFill="True">
         <Border x:Name="TopBar" DockPanel.Dock="Top" Background="#151617"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Height="64">
@@ -32,13 +32,13 @@
                     </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Navigator   Ctrl+G" Click="Navigator_Click" Style="{StaticResource OutlineButton}" ToolTip="Search pages, scenes and revision flags across the manuscript"/>
-                    <Button Content="New" Click="New_Click" Style="{StaticResource QuietButton}" ToolTip="New manuscript (Ctrl+N)"/>
-                    <Button Content="Open" Click="Open_Click" Style="{StaticResource QuietButton}" ToolTip="Open manuscript (Ctrl+O)"/>
-                    <Button Content="Save" Click="Save_Click" Style="{StaticResource OutlineButton}" ToolTip="Save manuscript (Ctrl+S)"/>
+                    <Button x:Name="NavigatorAction" Content="Navigator   Ctrl+G" Click="Navigator_Click" Style="{StaticResource OutlineButton}" ToolTip="Search pages, scenes and revision flags across the manuscript"/>
+                    <Button x:Name="NewAction" Content="New" Click="New_Click" Style="{StaticResource QuietButton}" ToolTip="New manuscript (Ctrl+N)"/>
+                    <Button x:Name="OpenAction" Content="Open" Click="Open_Click" Style="{StaticResource QuietButton}" ToolTip="Open manuscript (Ctrl+O)"/>
+                    <Button x:Name="SaveAction" Content="Save" Click="Save_Click" Style="{StaticResource OutlineButton}" ToolTip="Save manuscript (Ctrl+S)"/>
                     <Border Width="1" Height="22" Background="#343638" Margin="9,0"/>
-                    <Button Content="Export" Click="Export_Click" Style="{StaticResource QuietButton}"/>
-                    <Button Content="Print" Click="Print_Click" Style="{StaticResource QuietButton}"/>
+                    <Button x:Name="ExportAction" Content="Export" Click="Export_Click" Style="{StaticResource QuietButton}"/>
+                    <Button x:Name="PrintAction" Content="Print" Click="Print_Click" Style="{StaticResource QuietButton}"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -62,7 +62,7 @@
                     <Grid Grid.Row="1" Margin="0,18,0,9">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock Text="CHAPTERS" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Content="+  Add chapter" Click="AddChapter_Click" Style="{StaticResource QuietButton}" Padding="7,5" Margin="0"/>
+                        <Button x:Name="AddChapterAction" Grid.Column="1" Content="+  Add chapter" Click="AddChapter_Click" Style="{StaticResource QuietButton}" Padding="7,5" Margin="0"/>
                     </Grid>
 
                     <ListBox x:Name="ChapterList" Grid.Row="2" SelectionChanged="ChapterList_SelectionChanged"
@@ -80,12 +80,12 @@
                         </ListBox.ItemTemplate>
                         <ListBox.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Rename chapter" Click="RenameChapter_Click"/>
-                                <MenuItem Header="Move up" Tag="-1" Click="MoveChapter_Click"/>
-                                <MenuItem Header="Move down" Tag="1" Click="MoveChapter_Click"/>
-                                <MenuItem Header="Duplicate chapter" Click="DuplicateChapter_Click"/>
+                                <MenuItem x:Name="RenameChapterAction" Header="Rename chapter" Click="RenameChapter_Click"/>
+                                <MenuItem x:Name="MoveUpAction" Header="Move up" Tag="-1" Click="MoveChapter_Click"/>
+                                <MenuItem x:Name="MoveDownAction" Header="Move down" Tag="1" Click="MoveChapter_Click"/>
+                                <MenuItem x:Name="DuplicateChapterAction" Header="Duplicate chapter" Click="DuplicateChapter_Click"/>
                                 <Separator/>
-                                <MenuItem Header="Delete chapter" Click="DeleteChapter_Click"/>
+                                <MenuItem x:Name="DeleteChapterAction" Header="Delete chapter" Click="DeleteChapter_Click"/>
                             </ContextMenu>
                         </ListBox.ContextMenu>
                     </ListBox>
@@ -93,7 +93,7 @@
                     <StackPanel Grid.Row="3">
                         <Border Background="#1D1E20" BorderBrush="#303234" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,10,0,12">
                             <StackPanel>
-                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="DAILY WORD GOAL" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/><Button Grid.Column="1" Content="···" Padding="3,0" Margin="0" Style="{StaticResource QuietButton}" Click="Goal_Click"/></Grid>
+                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="DAILY WORD GOAL" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/><Button x:Name="GoalAction" Grid.Column="1" Content="···" Padding="3,0" Margin="0" Style="{StaticResource QuietButton}" Click="Goal_Click"/></Grid>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,9" VerticalAlignment="Bottom">
                                     <TextBlock x:Name="GoalCount" Text="0" FontSize="20" FontFamily="Cascadia Mono" Foreground="#E0E1E2"/>
                                     <TextBlock Text="  /  " FontSize="11" Foreground="#696D71" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
@@ -103,9 +103,9 @@
                                 <ProgressBar x:Name="GoalProgress" Minimum="0" Maximum="500" Value="0"/>
                             </StackPanel>
                         </Border>
-                        <Button Content="Story notes" HorizontalContentAlignment="Left" Style="{StaticResource QuietButton}" Click="Notes_Click"/>
-                        <Button Content="Version history" HorizontalContentAlignment="Left" Style="{StaticResource QuietButton}" Click="History_Click"/>
-                        <Button Content="Writing settings" HorizontalContentAlignment="Left" Style="{StaticResource QuietButton}" Click="Settings_Click"/>
+                        <Button x:Name="NotesAction" Content="Story notes" HorizontalContentAlignment="Left" Style="{StaticResource QuietButton}" Click="Notes_Click"/>
+                        <Button x:Name="HistoryAction" Content="Version history" HorizontalContentAlignment="Left" Style="{StaticResource QuietButton}" Click="History_Click"/>
+                        <Button x:Name="SettingsAction" Content="Writing settings" HorizontalContentAlignment="Left" Style="{StaticResource QuietButton}" Click="Settings_Click"/>
                         <Grid Margin="3,13,3,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="SESSION" FontSize="10" Foreground="#898D91" VerticalAlignment="Center"/>
@@ -116,7 +116,7 @@
             </Border>
 
             <Grid Grid.Column="1" Margin="30,22,30,15">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="2,0,2,12">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -127,12 +127,12 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <ComboBox x:Name="ModeBox" Width="128" SelectionChanged="Mode_Changed" SelectedIndex="0" Margin="3"/>
-                        <Button Content="Undo" Click="Undo_Click" Style="{StaticResource QuietButton}" ToolTip="Undo (Ctrl+Z)"/>
-                        <Button Content="Redo" Click="Redo_Click" Style="{StaticResource QuietButton}" ToolTip="Redo (Ctrl+Y)"/>
+                        <Button x:Name="UndoAction" Content="Undo" Click="Undo_Click" Style="{StaticResource QuietButton}" ToolTip="Undo (Ctrl+Z)"/>
+                        <Button x:Name="RedoAction" Content="Redo" Click="Redo_Click" Style="{StaticResource QuietButton}" ToolTip="Redo (Ctrl+Y)"/>
                         <Border Width="1" Height="20" Background="#343638" Margin="5,0"/>
-                        <Button Content="Find" Click="Find_Click" Style="{StaticResource QuietButton}" ToolTip="Find (Ctrl+F)"/>
-                        <Button Content="Replace" Click="Replace_Click" Style="{StaticResource QuietButton}" ToolTip="Find and replace (Ctrl+H)"/>
-                        <Button Content="Page setup" Click="HeaderFooter_Click" Style="{StaticResource QuietButton}" ToolTip="Page size, headers, footers and numbering"/>
+                        <Button x:Name="FindAction" Content="Find" Click="Find_Click" Style="{StaticResource QuietButton}" ToolTip="Find (Ctrl+F)"/>
+                        <Button x:Name="ReplaceAction" Content="Replace" Click="Replace_Click" Style="{StaticResource QuietButton}" ToolTip="Find and replace (Ctrl+H)"/>
+                        <Button x:Name="HeaderFooterAction" Content="Page setup" Click="HeaderFooter_Click" Style="{StaticResource QuietButton}" ToolTip="Page size, headers, footers and numbering"/>
                         <Button Content="Focus" x:Name="FocusButton" Click="Focus_Click" Style="{StaticResource OutlineButton}" ToolTip="Focus mode (F9)"/>
                         <Button Content="Start timer" x:Name="TimerButton" Click="Timer_Click" Style="{StaticResource QuietButton}"/>
                     </StackPanel>
@@ -142,10 +142,10 @@
                             <ComboBox x:Name="FontFamilyBox" AutomationProperties.Name="Font family" Width="146" Height="30" Margin="2" SelectionChanged="FontFamilyBox_Changed" ToolTip="Font family for selected text"/>
                             <ComboBox x:Name="FontSizeBox" AutomationProperties.Name="Font size" Width="64" Height="30" Margin="2" IsEditable="True" DropDownOpened="FontSizeBox_Opened" DropDownClosed="FontSizeBox_Closed" PreviewKeyDown="FontSizeBox_KeyDown" LostKeyboardFocus="FontSizeBox_LostFocus" ToolTip="Font size in points"/>
                             <Border Width="1" Height="20" Background="#343638" Margin="3,0"/>
-                            <Button Tag="Left" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Align left" AutomationProperties.Name="Align left"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L10,5 M1,9 L14,9 M1,13 L8,13"/></Button>
-                            <Button Tag="Center" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Center align" AutomationProperties.Name="Center align"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M2,1 L14,1 M4,5 L12,5 M2,9 L14,9 M5,13 L11,13"/></Button>
-                            <Button Tag="Right" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Align right" AutomationProperties.Name="Align right"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M5,5 L14,5 M1,9 L14,9 M7,13 L14,13"/></Button>
-                            <Button Tag="Justify" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Justify paragraph" AutomationProperties.Name="Justify paragraph"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L14,5 M1,9 L14,9 M1,13 L14,13"/></Button>
+                            <Button x:Name="AlignLeft" Tag="Left" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Align left" AutomationProperties.Name="Align left"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L10,5 M1,9 L14,9 M1,13 L8,13"/></Button>
+                            <Button x:Name="AlignCenter" Tag="Center" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Center align" AutomationProperties.Name="Center align"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M2,1 L14,1 M4,5 L12,5 M2,9 L14,9 M5,13 L11,13"/></Button>
+                            <Button x:Name="AlignRight" Tag="Right" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Align right" AutomationProperties.Name="Align right"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M5,5 L14,5 M1,9 L14,9 M7,13 L14,13"/></Button>
+                            <Button x:Name="AlignJustify" Tag="Justify" Click="ParagraphAlignment_Click" Style="{StaticResource QuietButton}" Padding="6,5" ToolTip="Justify paragraph" AutomationProperties.Name="Justify paragraph"><Path Stroke="#C3C6C9" StrokeThickness="1.4" Data="M1,1 L14,1 M1,5 L14,5 M1,9 L14,9 M1,13 L14,13"/></Button>
                             <Border Width="1" Height="20" Background="#343638" Margin="3,0"/>
                             <TextBlock Text="Spacing" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="4,0"/>
                             <ComboBox x:Name="LineSpacingBox" AutomationProperties.Name="Line spacing" Width="72" Height="30" Margin="2" SelectionChanged="LineSpacingBox_Changed" ToolTip="Line spacing for selected paragraphs"/>
@@ -159,13 +159,7 @@
                             </StackPanel>
                         </WrapPanel>
                     </Border>
-                    <Border x:Name="ScreenplayTools" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,7,0,0" Padding="7,5" CornerRadius="5" Background="#1A1B1D" BorderBrush="#303235" BorderThickness="1" Visibility="Collapsed">
-                        <DockPanel LastChildFill="True">
-                            <TextBlock Text="SCREENPLAY" FontSize="9" FontWeight="SemiBold" Foreground="#A3A7AA" VerticalAlignment="Center" Margin="5,0,12,0" DockPanel.Dock="Left"/>
-                            <Button Content="Use screenplay template" Click="ScreenplayTemplate_Click" Style="{StaticResource OutlineButton}" Padding="9,5" Margin="0,0,12,0" ToolTip="Replace this chapter with a standard screenplay starter page" DockPanel.Dock="Left"/>
-                            <TextBlock Text="Inline suggestions     ·     Tab to accept     ·     Ctrl+Space to cycle     ·     Esc to dismiss" Foreground="#ABB0B5" VerticalAlignment="Center" FontSize="11"/>
-                        </DockPanel>
-                    </Border>
+
                 </Grid>
 
                 <ScrollViewer Background="#141516" x:Name="PageScroll" Grid.Row="1"
@@ -176,7 +170,14 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <Grid Grid.Row="2" Margin="2,12,2,0">
+                    <Border x:Name="ScreenplayTools" Grid.Row="2" Margin="0,7,0,0" Padding="7,5" CornerRadius="5" Background="#1A1B1D" BorderBrush="#303235" BorderThickness="1" Visibility="Collapsed">
+                        <DockPanel LastChildFill="True">
+                            <TextBlock Text="SCREENPLAY" FontSize="9" FontWeight="SemiBold" Foreground="#A3A7AA" VerticalAlignment="Center" Margin="5,0,12,0" DockPanel.Dock="Left"/>
+                            <Button x:Name="ScreenplayTemplateAction" Content="Use screenplay template" Click="ScreenplayTemplate_Click" Style="{StaticResource OutlineButton}" Padding="9,5" Margin="0,0,12,0" ToolTip="Replace this chapter with a standard screenplay starter page" DockPanel.Dock="Left"/>
+                            <TextBlock Text="Inline suggestions     ·     Tab to accept     ·     Ctrl+Space to cycle     ·     Esc to dismiss" Foreground="#ABB0B5" VerticalAlignment="Center" FontSize="11"/>
+                        </DockPanel>
+                    </Border>
+                <Grid Grid.Row="3" Margin="2,8,2,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="WordCount" Text="0 words" Foreground="{StaticResource MutedBrush}" FontSize="10"/>
@@ -188,9 +189,10 @@
                         <TextBlock x:Name="PageCountText" Text="1 page" Foreground="{StaticResource MutedBrush}" FontSize="10"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="−" Tag="-10" Click="Zoom_Click" Padding="8,2" ToolTip="Zoom out"/>
+                        <Button x:Name="ShortcutHelp" Content="Shortcuts   F1" Click="ShortcutHelp_Click" Padding="8,2" Margin="0,0,12,0" ToolTip="Keyboard shortcuts"/>
+                        <Button x:Name="ZoomOutAction" Content="−" Tag="-10" Click="Zoom_Click" Padding="8,2" ToolTip="Zoom out"/>
                         <Button x:Name="ZoomLabel" Content="100%" Tag="0" Click="Zoom_Click" Padding="6,2" ToolTip="Reset zoom"/>
-                        <Button Content="+" Tag="10" Click="Zoom_Click" Padding="8,2" ToolTip="Zoom in"/>
+                        <Button x:Name="ZoomInAction" Content="+" Tag="10" Click="Zoom_Click" Padding="8,2" ToolTip="Zoom in"/>
                     </StackPanel>
                 </Grid>
             </Grid>

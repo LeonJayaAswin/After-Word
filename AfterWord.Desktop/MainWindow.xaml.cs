@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RegisterShortcuts();
         ModeBox.ItemsSource = new[] { "Novel", "Screenplay" };
         PageColorBox.ItemsSource = new[] { "Dark", "White", "Aged paper" };
         FontFamilyBox.ItemsSource = FontFamilies;
@@ -247,7 +248,7 @@ public partial class MainWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             var pageMenu = new ContextMenu();
-            var deletePage = new MenuItem { Header = "Delete page", Tag = i };
+            var deletePage = new MenuItem { Header = "Delete page", Tag = i, InputGestureText = "Ctrl+Shift+F8", ToolTip = "Delete active page (Ctrl+Shift+F8)" };
             deletePage.Click += DeletePage_Click;
             pageMenu.Items.Add(deletePage);
             page.ContextMenu = pageMenu;
@@ -1502,18 +1503,11 @@ public partial class MainWindow : Window
                 }
             }));
         }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.S) { Save_Click(this, new RoutedEventArgs()); e.Handled = true; }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.Z)
-        {
-            if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift) pageEditor.Redo(); else pageEditor.Undo();
-            e.Handled = true;
-        }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.Y) { pageEditor.Redo(); e.Handled = true; }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.Enter)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter)
         {
             AddPageBreak(pageEditor); e.Handled = true; return;
         }
-        if (_book.Mode == "Screenplay" && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
+        if (_book.Mode == "Screenplay" && Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
         {
             e.Handled = true;
             var paragraph = pageEditor.CaretPosition.Paragraph;
@@ -1540,13 +1534,6 @@ public partial class MainWindow : Window
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape && _focus) Focus_Click(this, new RoutedEventArgs());
-        if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control) { Navigator_Click(this, e); e.Handled = true; }
-        if (e.Key == Key.F9) Focus_Click(this, new RoutedEventArgs());
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.S) { Save_Click(this, new RoutedEventArgs()); e.Handled = true; }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.N) { New_Click(this, new RoutedEventArgs()); e.Handled = true; }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.O) { Open_Click(this, new RoutedEventArgs()); e.Handled = true; }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.F) { Find_Click(this, new RoutedEventArgs()); e.Handled = true; }
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && e.Key == Key.H) { Replace_Click(this, new RoutedEventArgs()); e.Handled = true; }
     }
 
     protected override void OnClosed(EventArgs e)
