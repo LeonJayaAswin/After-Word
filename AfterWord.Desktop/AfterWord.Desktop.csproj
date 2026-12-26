@@ -14,6 +14,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <Content Include="PdfEdit.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../AfterWord-Updated/pymupdf/**/*" Exclude="../AfterWord-Updated/pymupdf/**/__pycache__/**" Link="pymupdf/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Fonts\SpecialElite-Regular.ttf" />
     <Content Include="Fonts\SpecialElite-LICENSE.txt" Link="SpecialElite-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />

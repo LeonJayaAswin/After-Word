@@ -8,9 +8,9 @@ Open [`AfterWord-Updated/AfterWord.exe`](AfterWord-Updated/AfterWord.exe), or do
 
 ## Import a PDF
 
-Choose **Import PDF** (Ctrl+Shift+I) or select a PDF in **Open**. AfterWord displays the original pages in a separate local window using the Microsoft Edge WebView2 Runtime. You can search, zoom, print, and write document notes without changing the page layout or replacing the current manuscript. The original pages are read-only.
+Choose **Import PDF** (Ctrl+Shift+I) or select a PDF in **Open**. AfterWord displays the original pages in a separate local window using the Microsoft Edge WebView2 Runtime. You can search, zoom, print, and write document notes without changing the page layout or replacing the current manuscript. Click **Edit text**, select a text segment and press Enter to apply or Escape to cancel. Editing uses Python 3.14 and the bundled PyMuPDF 1.26.7 engine. Horizontal Arial, Times New Roman and Courier New text in supported styles can be replaced within the available space.
 
-**Save AfterWord** stores the PDF and notes together in a portable .afterword file. Reopen it with **Open** in this version of AfterWord. **Export PDF** writes the original PDF bytes without notes, added headers, or page numbers.
+**Save AfterWord** stores the PDF and notes together in a portable .afterword file. Reopen it with **Open** in this version of AfterWord. **Export PDF** writes the current PDF including applied text edits without notes, added headers, or page numbers.
 
 ## Features
 

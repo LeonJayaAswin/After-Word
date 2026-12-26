@@ -33,6 +33,12 @@ internal static class PdfTests
                 await Task.Delay(3000);
                 if (window.Viewer.Visibility != Visibility.Visible || window.Viewer.CoreWebView2 == null)
                     throw new Exception(window.Message.Text);
+                if (args[2] == "edit")
+                {
+                    window.VerifyPdfEdit();
+                    frame.Continue = false;
+                    return;
+                }
                 using var output = File.Create("obj/pdf-preview.png");
                 await window.Viewer.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, output);
                 Console.WriteLine(window.Viewer.CoreWebView2.DocumentTitle);
@@ -42,8 +48,27 @@ internal static class PdfTests
         };
         window.Show();
         Dispatcher.PushFrame(frame);
-        window.Close();
+        if (result == 0) window.Close();
         return result;
+    }
+}
+
+public partial class PdfWorkspace
+{
+    internal void VerifyPdfEdit()
+    {
+        EditText(this, new RoutedEventArgs());
+        Turn(new System.Windows.Controls.Button { Tag = "1" }, new RoutedEventArgs());
+        Sheet.UpdateLayout();
+        var hit = Sheet.Children.OfType<System.Windows.Controls.Button>().First();
+        hit.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        _field!.Text = "Chapter 2";
+        ApplyEdit(this, new RoutedEventArgs());
+        if (!_edited || _field != null) throw new Exception("Editing failed");
+        _path = Path.GetFullPath("obj/edited-test.afterword");
+        if (!Save()) throw new Exception("Save failed");
+        PdfProject.Read(File.ReadAllText(_path)).Export("obj/edited-test.pdf");
+        Console.WriteLine("Edited and reopened page 2");
     }
 }
 #endif

@@ -10,8 +10,9 @@
         <Border DockPanel.Dock="Top" Padding="20,12" Background="#151617" BorderThickness="0,0,0,1" BorderBrush="#303234">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Edit text" Click="EditText" ToolTip="Click a line on the page to edit it"/>
                     <Button Content="Save AfterWord" Click="Save_Click" Style="{StaticResource OutlineButton}" ToolTip="Save PDF and notes together (Ctrl+S)"/>
-                    <Button Content="Export PDF" Click="Export_Click" ToolTip="Save an unchanged copy of the original PDF (Ctrl+Shift+E)"/>
+                    <Button Content="Export PDF" Click="Export_Click" ToolTip="Export the current PDF with applied edits (Ctrl+Shift+E)"/>
                     <Button Content="Notes" Click="ToggleNotes" ToolTip="Show or hide notes (Ctrl+K)"/>
                     <Button Content="Close" Click="Close_Click" ToolTip="Close PDF workspace (Ctrl+W)"/>
                 </StackPanel>
@@ -25,7 +26,7 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
                     <TextBlock Text="DOCUMENT NOTES" Foreground="#BEC2C6" FontWeight="SemiBold" FontSize="11"/>
-                    <TextBlock Text="Notes stay in the AfterWord file. The PDF keeps its original layout." TextWrapping="Wrap" Foreground="#ADB2B6" Margin="0,8,0,16"/>
+                    <TextBlock Text="Notes are saved with your AfterWord project." TextWrapping="Wrap" Foreground="#ADB2B6" Margin="0,8,0,16"/>
                 </StackPanel>
                 <TextBox x:Name="Notes" AutomationProperties.Name="Document notes" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" FontSize="14" Padding="10" TextChanged="NotesChanged"/>
@@ -34,6 +35,19 @@
         <Grid>
             <TextBlock x:Name="Message" Text="Opening original pages…" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="24"/>
             <web:WebView2 x:Name="Viewer"/>
+            <DockPanel x:Name="EditPane" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" DockPanel.Dock="Top" Margin="4">
+                    <Button Content="Previous" Tag="-1" Click="Turn"/>
+                    <TextBlock x:Name="PageInfo" VerticalAlignment="Center" Margin="10,0"/>
+                    <Button Content="Next" Tag="1" Click="Turn"/>
+                    <Button Content="Apply edit" ToolTip="Apply this line (Enter)" Click="ApplyEdit"/>
+                    <Button Content="Cancel edit" Click="CancelEdit"/>
+                    <Button Content="Back to reader" Click="Reader"/>
+                </StackPanel>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Canvas x:Name="Sheet" Background="White" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+                </ScrollViewer>
+            </DockPanel>
         </Grid>
     </DockPanel>
 </Window>

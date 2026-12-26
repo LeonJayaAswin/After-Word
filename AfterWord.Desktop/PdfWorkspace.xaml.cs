@@ -93,15 +93,15 @@ public partial class PdfWorkspace : Window
             if (_closed) return;
             await Viewer.EnsureCoreWebView2Async(environment);
             if (_closed) return;
-            _project.Export(_preview);
-            var uri = new Uri(_preview);
+            RefreshPreview();
+
             var core = Viewer.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsWebMessageEnabled = false;
             core.NewWindowRequested += (_, args) => args.Handled = true;
             core.NavigationStarting += (_, args) =>
             {
-                if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var dest) || !dest.IsFile || dest.LocalPath != uri.LocalPath)
+                if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var dest) || !dest.IsFile || dest.LocalPath != _preview)
                     args.Cancel = true;
             };
             core.NavigationCompleted += (_, args) =>
@@ -109,7 +109,7 @@ public partial class PdfWorkspace : Window
                 if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     ShowError(args.WebErrorStatus.ToString());
             };
-            core.Navigate(uri.AbsoluteUri);
+            core.Navigate(new Uri(_preview).AbsoluteUri);
         }
         catch (Exception ex) { if (!_closed) ShowError(ex.Message); }
     }
@@ -122,7 +122,7 @@ public partial class PdfWorkspace : Window
 
     private void UpdateStatus()
     {
-        var state = Notes.Text != _project.Notes ? "Unsaved notes" : _path == null ? "Imported" : "Saved";
+        var state = Dirty ? "Unsaved changes" : _path == null ? "Imported" : "Saved";
         Status.Text = $"{_project.PageCount} pages   ·   Original layout   ·   {state}";
     }
 
@@ -130,6 +130,7 @@ public partial class PdfWorkspace : Window
 
     private bool Save()
     {
+        if (!CommitLine()) return false;
         var path = _path;
         if (path == null)
         {
@@ -144,6 +145,7 @@ public partial class PdfWorkspace : Window
             var updated = _project with { Notes = Notes.Text };
             updated.Save(path);
             _project = updated;
+            _edited = false;
             _path = path;
             UpdateStatus();
             return true;
@@ -154,6 +156,7 @@ public partial class PdfWorkspace : Window
     private void Save_Click(object sender, RoutedEventArgs e) => Save();
     private void Export_Click(object sender, RoutedEventArgs e)
     {
+        if (!CommitLine()) return;
         var dialog = new SaveFileDialog { Filter = "PDF document (*.pdf)|*.pdf", DefaultExt = ".pdf", FileName = _project.Title + " - copy" };
         if (dialog.ShowDialog(this) != true) return;
         try
@@ -161,7 +164,7 @@ public partial class PdfWorkspace : Window
             if (!Path.GetExtension(dialog.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Choose a .pdf filename.");
             _project.Export(dialog.FileName);
-            Status.Text = $"Original PDF exported   ·   {_project.PageCount} pages";
+            Status.Text = $"PDF exported   ·   {_project.PageCount} pages";
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export failed"); }
     }
@@ -195,8 +198,8 @@ public partial class PdfWorkspace : Window
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
     private void ConfirmClose(object? sender, CancelEventArgs e)
     {
-        if (Notes.Text == _project.Notes) return;
-        var choice = MessageBox.Show(this, "Save your PDF notes before closing?", "AfterWord", MessageBoxButton.YesNoCancel);
+        if (!Dirty) return;
+        var choice = MessageBox.Show(this, "Save your PDF edits and notes before closing?", "AfterWord", MessageBoxButton.YesNoCancel);
         e.Cancel = choice == MessageBoxResult.Cancel || (choice == MessageBoxResult.Yes && !Save());
     }
 
@@ -204,7 +207,18 @@ public partial class PdfWorkspace : Window
     {
         _closed = true;
         Viewer.Dispose();
-        try { File.Delete(_preview); } catch (IOException) { }
+        try
+        {
+        if (Directory.Exists(_folder))
+        {
+            foreach (var name in new[] { "source.pdf", "edited.pdf", "page.json", "input.txt", "error.txt", "page.png" })
+                File.Delete(Path.Combine(_folder, name));
+            Directory.Delete(_folder);
+        }
+        File.Delete(_preview);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         base.OnClosed(e);
     }
 }
